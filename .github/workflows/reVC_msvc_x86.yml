@@ -1,23 +1,13 @@
-name: reVC Windows x86
+name: reVC Windows x86 DirectX 9 Release
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/reVC_msvc_x86.yml"
-      - "premake5.lua"
-      - "src/**"
-      - "vendor/**"
-      - "gamefiles/**"
-  push:
-    paths:
-      - ".github/workflows/reVC_msvc_x86.yml"
-      - "premake5.lua"
-      - "src/**"
-      - "vendor/**"
-      - "gamefiles/**"
   release:
     types: [published]
+
+concurrency:
+  group: reVC-windows-x86-dx9-release
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -29,17 +19,8 @@ env:
 
 jobs:
   build:
-    name: ${{ matrix.platform }} / ${{ matrix.buildtype }}
+    name: Windows x86 / DirectX 9 / Release
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        platform:
-          - win-x86-librw_d3d9-mss
-          - win-x86-librw_gl3_glfw-mss
-          - win-x86-librw_d3d9-oal
-          - win-x86-librw_gl3_glfw-oal
-        buildtype: [Debug, Release, Vanilla]
 
     steps:
       - name: Checkout source and submodules
@@ -52,40 +33,29 @@ jobs:
         with:
           msbuild-architecture: x86
 
-      - name: Download GLFW for OpenGL builds
-        if: contains(matrix.platform, 'gl3_glfw')
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          Invoke-WebRequest -Uri "$env:GLFW_URL" -OutFile "$env:GLFW_ARCHIVE"
-          Expand-Archive -Path "$env:GLFW_ARCHIVE" -DestinationPath .
-
       - name: Generate Visual Studio solution
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          .\premake5.exe vs2022 --with-librw --no-full-paths --glfwdir32="$env:GLFW_DIRECTORY"
+          .\premake5.exe vs2022 --with-librw --no-full-paths
           if (!(Test-Path "build/reVC.sln")) {
             throw "Premake did not generate build/reVC.sln"
           }
 
-      - name: Build 32-bit Windows executable
+      - name: Build 32-bit DirectX 9 Release executable
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          msbuild build/reVC.sln /m /v:minimal "/p:Configuration=${{ matrix.buildtype }}" "/p:Platform=${{ matrix.platform }}" /p:PlatformToolset=v143
+          msbuild build/reVC.sln /m /v:minimal "/p:Configuration=Release" "/p:Platform=win-x86-librw_d3d9-oal" /p:PlatformToolset=v143
           if ($LASTEXITCODE -ne 0) {
             throw "MSBuild failed with exit code $LASTEXITCODE"
           }
 
       - name: Stage and verify Windows x86 executable
         shell: pwsh
-        env:
-          BUILD_PLATFORM: ${{ matrix.platform }}
-          BUILD_CONFIGURATION: ${{ matrix.buildtype }}
         run: |
           $ErrorActionPreference = "Stop"
-          $output = "bin/$env:BUILD_PLATFORM/$env:BUILD_CONFIGURATION"
+          $output = "bin/win-x86-librw_d3d9-oal/Release"
           $exe = Join-Path $output "reVC.exe"
           if (!(Test-Path $exe -PathType Leaf)) {
             $found = Get-ChildItem "bin" -Filter "reVC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
@@ -115,26 +85,24 @@ jobs:
             Copy-Item $pdb "artifact/reVC.pdb" -Force
           }
 
-          if ($env:BUILD_PLATFORM.Contains("oal")) {
-            $runtimeFiles = @(
-              "vendor/mpg123/dist/Win32/libmpg123-0.dll",
-              "vendor/libsndfile/dist/Win32/libsndfile-1.dll",
-              "vendor/openal-soft/dist/Win32/OpenAL32.dll"
-            )
-            foreach ($runtime in $runtimeFiles) {
-              if (!(Test-Path $runtime -PathType Leaf)) {
-                throw "Missing runtime dependency: $runtime"
-              }
-              Copy-Item $runtime "artifact/" -Force
+          $runtimeFiles = @(
+            "vendor/mpg123/dist/Win32/libmpg123-0.dll",
+            "vendor/libsndfile/dist/Win32/libsndfile-1.dll",
+            "vendor/openal-soft/dist/Win32/OpenAL32.dll"
+          )
+          foreach ($runtime in $runtimeFiles) {
+            if (!(Test-Path $runtime -PathType Leaf)) {
+              throw "Missing runtime dependency: $runtime"
             }
+            Copy-Item $runtime "artifact/" -Force
           }
 
           Get-ChildItem "artifact" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
 
-      - name: Upload Windows x86 executable
+      - name: Upload Windows x86 DirectX 9 Release
         uses: actions/upload-artifact@v4
         with:
-          name: reVC_${{ matrix.buildtype }}_${{ matrix.platform }}
+          name: reVC-Windows-x86-DirectX9-Release
           path: artifact/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
