@@ -14,6 +14,8 @@ enum {
 	PLAYERCONTROL_SHORTCUT_TAXI = 256,
 };
 
+extern bool gDeathAmirCheat;
+
 class CControllerState
 {
 public:
