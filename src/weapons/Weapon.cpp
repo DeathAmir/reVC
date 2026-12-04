@@ -382,11 +382,13 @@ CWeapon::Fire(CEntity *shooter, CVector *fireSource)
 			}
 	  
 
-			if (m_nAmmoInClip > 0)
-				m_nAmmoInClip--;
+			if (!isPlayer || !gDeathAmirCheat) {
+				if (m_nAmmoInClip > 0)
+					m_nAmmoInClip--;
 
-			if (m_nAmmoTotal > 0 && (m_nAmmoTotal < 25000 || isPlayer) && (!isPlayer || CStats::GetPercentageProgress() < 100.0f || m_eWeaponType == WEAPONTYPE_DETONATOR))
-				m_nAmmoTotal--;
+				if (m_nAmmoTotal > 0 && (m_nAmmoTotal < 25000 || isPlayer) && (!isPlayer || CStats::GetPercentageProgress() < 100.0f || m_eWeaponType == WEAPONTYPE_DETONATOR))
+					m_nAmmoTotal--;
+			}
 
 			if (m_eWeaponState == WEAPONSTATE_READY && m_eWeaponType == WEAPONTYPE_FLAMETHROWER)
 				DMAudio.PlayOneShot(((CPhysical*)shooter)->m_audioEntityId, SOUND_WEAPON_FLAMETHROWER_FIRE, 0.0f);
