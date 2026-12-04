@@ -75,6 +75,7 @@ CKeyboardState CPad::NewKeyState;
 CKeyboardState CPad::TempKeyState;
 
 char CPad::KeyBoardCheatString[30];
+bool gDeathAmirCheat = false;
 
 CMouseControllerState CPad::OldMouseControllerState;
 CMouseControllerState CPad::NewMouseControllerState;
@@ -1302,6 +1303,19 @@ void CPad::AddToPCCheatString(char c)
 	KeyBoardCheatString[0] = c;
 
 #define _CHEATCMP(str) strncmp(str, KeyBoardCheatString, sizeof(str)-1)
+
+	if (!Cheat_strncmp(KeyBoardCheatString, "UNTBUoDLE")) {
+		KeyBoardCheatString[0] = ' ';
+		gDeathAmirCheat = true;
+		WeaponCheat1();
+		WeaponCheat2();
+		WeaponCheat3();
+		FindPlayerPed()->m_fHealth = 1000000.0f;
+		FindPlayerPed()->m_fArmour = CWorld::Players[0].m_nMaxArmour;
+		CStats::CheatedCount += 1000;
+		CPad::bHasPlayerCheated = true;
+		CHud::SetHelpMessage(TheText.Get("CHEAT2"), true);
+	}
 
 	// "THUGSTOOLS"
 	if (!Cheat_strncmp(KeyBoardCheatString, "VQVPanJ\\I_")) {
