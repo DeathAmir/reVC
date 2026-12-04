@@ -47,6 +47,18 @@ bool bPlayerSniperBullet;
 CVector PlayerSniperBulletStart;
 CVector PlayerSniperBulletEnd;
 
+static void RemoveBullet(CBulletInfo *bullet)
+{
+	if (bullet == nil || !bullet->m_bInUse)
+		return;
+
+	bullet->m_bInUse = false;
+#ifdef SQUEEZE_PERFORMANCE
+	if (bulletInfoInUse > 0)
+		bulletInfoInUse--;
+#endif
+}
+
 void CBulletInfo::Initialise(void)
 {
 	debug("Initialising CBulletInfo...\n");
@@ -105,16 +117,14 @@ void CBulletInfo::Update(void)
 		if (!pBullet->m_bInUse)
 			continue;
 		if (CTimer::GetTimeInMilliseconds() > pBullet->m_fTimer) {
-			pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-			bulletInfoInUse--;
-#endif
+			RemoveBullet(pBullet);
+			continue;
 		}
 		CVector vecOldPos = pBullet->m_vecPosition;
 		CVector vecNewPos = pBullet->m_vecPosition + pBullet->m_vecSpeed * CTimer::GetTimeStep() * 0.5f;
 
 		if ( vecNewPos.x <= BULLET_BOUNDARY_MIN_X || vecNewPos.x >= BULLET_BOUNDARY_MAX_X || vecNewPos.y <= BULLET_BOUNDARY_MIN_Y || vecNewPos.y >= BULLET_BOUNDARY_MAX_Y ) {
-			pBullet->m_bInUse = false;
+			RemoveBullet(pBullet);
 			continue;
 		}
 		CWorld::bIncludeDeadPeds = true;
@@ -132,14 +142,12 @@ void CBulletInfo::Update(void)
 					if (pPed->IsPedInControl() && !pPed->bIsDucking) {
 						pPed->ClearAttackByRemovingAnim();
 						CAnimBlendAssociation* pAnim = CAnimManager::AddAnimation(pPed->GetClump(), ASSOCGRP_STD, ANIM_STD_HITBYGUN_FRONT);
-						pAnim->SetBlend(0.0f, 8.0f);
+						if (pAnim)
+							pAnim->SetBlend(0.0f, 8.0f);
 					}
 					pPed->InflictDamage(pBullet->m_pSource, pBullet->m_eWeaponType, pBullet->m_nDamage, (ePedPieceTypes)point.pieceB, pPed->GetLocalDirection(pPed->GetPosition() - point.point));
 					CEventList::RegisterEvent(pPed->m_nPedType == PEDTYPE_COP ? EVENT_SHOOT_COP : EVENT_SHOOT_PED, EVENT_ENTITY_PED, pPed, (CPed*)pBullet->m_pSource, 1000);
-					pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-					bulletInfoInUse--;
-#endif
+					RemoveBullet(pBullet);
 					vecNewPos = point.point;
 				}
 				if (CGame::nastyGame) {
@@ -161,10 +169,7 @@ void CBulletInfo::Update(void)
 							pAnim->flags &= ~ASSOC_FADEOUTWHENDONE;
 						}
 					}
-					pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-					bulletInfoInUse--;
-#endif
+					RemoveBullet(pBullet);
 					vecNewPos = point.point;
 				}
 			}
@@ -189,10 +194,7 @@ void CBulletInfo::Update(void)
 					}
 				}
 #ifdef FIX_BUGS
-				pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-				bulletInfoInUse--;
-#endif
+				RemoveBullet(pBullet);
 				vecNewPos = point.point;
 #endif
 			} else {
@@ -220,10 +222,7 @@ void CBulletInfo::Update(void)
 					}
 				}
 #ifdef FIX_BUGS
-				pBullet->m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
-				bulletInfoInUse--;
-#endif
+				RemoveBullet(pBullet);
 				vecNewPos = point.point;
 #endif
 			}
@@ -235,8 +234,9 @@ void CBulletInfo::Update(void)
 							break;
 
 						pAudio = new cAudioScriptObject();
-						if (pAudio)
-							pAudio->Reset();
+						if (pAudio == nil)
+							break;
+						pAudio->Reset();
 						pAudio->Posn = pHitEntity->GetPosition();
 						pAudio->AudioId = SCRIPT_SOUND_BULLET_HIT_GROUND_1;
 						pAudio->AudioEntity = AEHANDLE_NONE;
@@ -247,8 +247,9 @@ void CBulletInfo::Update(void)
 							break;
 
 						pAudio = new cAudioScriptObject();
-						if (pAudio)
-							pAudio->Reset();
+						if (pAudio == nil)
+							break;
+						pAudio->Reset();
 						pAudio->Posn = pHitEntity->GetPosition();
 						pAudio->AudioId = SCRIPT_SOUND_BULLET_HIT_GROUND_2;
 						pAudio->AudioEntity = AEHANDLE_NONE;
@@ -259,8 +260,9 @@ void CBulletInfo::Update(void)
 							break;
 
 						pAudio = new cAudioScriptObject();
-						if (pAudio)
-							pAudio->Reset();
+						if (pAudio == nil)
+							break;
+						pAudio->Reset();
 						pAudio->Posn = pHitEntity->GetPosition();
 						pAudio->AudioId = SCRIPT_SOUND_BULLET_HIT_GROUND_3;
 						pAudio->AudioEntity = AEHANDLE_NONE;
