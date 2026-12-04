@@ -969,11 +969,23 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 	{
 		case WM_SETCURSOR:
 		{
-			ShowCursor(FALSE);
-			
-			SetCursor(nil);
-			
-			break; // is this correct ?
+			static BOOL cursorHiddenByGame = FALSE;
+			BOOL gameHasFocus = GetForegroundWindow() == window;
+
+			if (gameHasFocus && !cursorHiddenByGame)
+			{
+				while (ShowCursor(FALSE) >= 0) {}
+				SetCursor(nil);
+				cursorHiddenByGame = TRUE;
+			}
+			else if (!gameHasFocus && cursorHiddenByGame)
+			{
+				while (ShowCursor(TRUE) < 0) {}
+				SetCursor(LoadCursor(nil, IDC_ARROW));
+				cursorHiddenByGame = FALSE;
+			}
+
+			break;
 		}
 		
 		case WM_SIZE:
@@ -1171,6 +1183,20 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
 		case WM_ACTIVATEAPP:
 		{
+			if (!(BOOL)wParam)
+			{
+				if (PSGLOBAL(mouse) != nil)
+					PSGLOBAL(mouse)->Unacquire();
+				ClipCursor(nil);
+				ReleaseCapture();
+			}
+			else if (PSGLOBAL(mouse) != nil)
+			{
+				HRESULT mouseResult = PSGLOBAL(mouse)->Acquire();
+				while (mouseResult == DIERR_INPUTLOST)
+					mouseResult = PSGLOBAL(mouse)->Acquire();
+			}
+
 			switch ( gGameState )
 			{
 				case GS_LOGO_MPEG:
