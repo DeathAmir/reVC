@@ -249,6 +249,7 @@ CProjectileInfo::RemoveProjectile(CProjectileInfo *info, CProjectile *projectile
 		}
 	}
 
+	info->m_bInUse = false;
 	CWorld::Remove(projectile);
 	delete projectile;
 }
@@ -387,14 +388,11 @@ CProjectileInfo::IsProjectileInRange(float x1, float x2, float y1, float y2, flo
 					result = true;
 					if (remove) {
 #ifdef SQUEEZE_PERFORMANCE
-						projectileInUse--;
-#endif
-
-						gaProjectileInfo[i].m_bInUse = false;
-#ifdef SQUEEZE_PERFORMANCE
 						if (projectileInUse > 0)
 							projectileInUse--;
 #endif
+
+						gaProjectileInfo[i].m_bInUse = false;
 						CWorld::Remove(ms_apProjectile[i]);
 						delete ms_apProjectile[i];
 						ms_apProjectile[i] = nil;
