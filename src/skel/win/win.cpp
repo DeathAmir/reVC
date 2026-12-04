@@ -969,11 +969,8 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 	{
 		case WM_SETCURSOR:
 		{
-			ShowCursor(FALSE);
-			
 			SetCursor(nil);
-			
-			break; // is this correct ?
+			return TRUE;
 		}
 		
 		case WM_SIZE:
@@ -2625,8 +2622,6 @@ WinMain(HINSTANCE instance,
 	 * Free the argv strings...
 	 */
 	free(argv);
-	
-	ShowCursor(TRUE);
 	
 	SystemParametersInfo(SPI_SETSTICKYKEYS, sizeof(STICKYKEYS), &SavedStickyKeys, SPIF_SENDCHANGE);
 	SystemParametersInfo(SPI_SETPOWEROFFACTIVE, TRUE, nil, SPIF_SENDCHANGE);
