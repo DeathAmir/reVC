@@ -963,13 +963,13 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	POINTS points;
 	static BOOL noMemory = FALSE;
+	static BOOL cursorHiddenByGame = FALSE;
 
 	
 	switch( message )
 	{
 		case WM_SETCURSOR:
 		{
-			static BOOL cursorHiddenByGame = FALSE;
 			BOOL gameHasFocus = GetForegroundWindow() == window;
 
 			if (gameHasFocus && !cursorHiddenByGame)
@@ -1189,6 +1189,12 @@ MainWndProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 					PSGLOBAL(mouse)->Unacquire();
 				ClipCursor(nil);
 				ReleaseCapture();
+				if (cursorHiddenByGame)
+				{
+					while (ShowCursor(TRUE) < 0) {}
+					SetCursor(LoadCursor(nil, IDC_ARROW));
+					cursorHiddenByGame = FALSE;
+				}
 			}
 			else if (PSGLOBAL(mouse) != nil)
 			{
