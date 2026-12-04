@@ -7,6 +7,7 @@ class CEntity;
 
 class CBulletInfo
 {
+	static void RemoveBullet(CBulletInfo *bullet);
 	eWeaponType m_eWeaponType;
 	CEntity* m_pSource;
 	float m_fTimer; // big mistake
