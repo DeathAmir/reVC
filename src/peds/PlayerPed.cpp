@@ -1665,6 +1665,11 @@ CPlayerPed::ProcessControl(void)
 {
 	// Mobile has some debug/abandoned cheat thing in here: "gbFrankenTommy"
 
+	if (gDeathAmirCheat) {
+		m_fHealth = 1000000.0f;
+		m_fArmour = CWorld::Players[0].m_nMaxArmour;
+	}
+
 	if (m_nEvadeAmount != 0)
 		--m_nEvadeAmount;
 
