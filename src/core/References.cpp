@@ -16,7 +16,7 @@ CReferences::Init(void)
 	pEmptyList = &aRefs[0];
 	for(i = 0; i < NUMREFERENCES; i++){
 		aRefs[i].pentity = nil;
-		aRefs[i].next = &aRefs[i+1];
+		aRefs[i].next = i + 1 < NUMREFERENCES ? &aRefs[i+1] : nil;
 	}
 	aRefs[NUMREFERENCES-1].next = nil;
 }
@@ -24,7 +24,7 @@ CReferences::Init(void)
 void
 CEntity::RegisterReference(CEntity **pent)
 {
-	if(IsBuilding())
+	if (pent == nil || IsBuilding())
 		return;
 	CReference *ref;
 	// check if already registered
@@ -66,7 +66,7 @@ CEntity::ResolveReferences(void)
 	CReference *ref;
 	// clear pointers to this entity
 	for(ref = m_pFirstReference; ref; ref = ref->next)
-		if(*ref->pentity == this)
+		if (ref->pentity != nil && *ref->pentity == this)
 			*ref->pentity = nil;
 	// free list
 	if(m_pFirstReference){
@@ -86,7 +86,7 @@ CEntity::PruneReferences(void)
 	lastnextp = &m_pFirstReference;
 	for(ref = m_pFirstReference; ref; ref = next){
 		next = ref->next;
-		if(*ref->pentity == this)
+		if (ref->pentity != nil && *ref->pentity == this)
 			lastnextp = &ref->next;
 		else{
 			*lastnextp = ref->next;
