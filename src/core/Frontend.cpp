@@ -2284,6 +2284,22 @@ CMenuManager::DrawFrontEnd()
 		bMenuChangeOngoing = false;
 
 	DrawBackground(false);
+
+	if (m_nCurrScreen == MENUPAGE_START_MENU) {
+		static wchar deathAmirCredit[] = { 'D', 'e', 'a', 't', 'h', 'A', 'm', 'i', 'r', 0 };
+		static wchar onlineEdition[] = { 'V', 'i', 'c', 'e', 'C', 'i', 't', 'y', 'O', 'l', 'i', 'n', 'e', 'E', 'd', 'i', 't', 'i', 'o', 'n', 0 };
+		CFont::SetFontStyle(FONT_LOCALE(FONT_HEADING));
+		CFont::SetScale(MENU_X(0.7f), MENU_Y(0.7f));
+		CFont::SetJustifyOff();
+		CFont::SetRightJustifyOff();
+		CFont::SetCentreOff();
+		CFont::SetColor(CRGBA(255, 255, 255, FadeIn(220)));
+		CFont::SetDropShadowPosition(1);
+		CFont::SetDropColor(CRGBA(0, 0, 0, FadeIn(220)));
+		CFont::PrintString(MENU_X(28.0f), MENU_Y(420.0f), deathAmirCredit);
+		CFont::SetRightJustifyOn();
+		CFont::PrintString(MENU_X_RIGHT_ALIGNED(28.0f), MENU_Y(420.0f), onlineEdition);
+	}
 }
 
 void
