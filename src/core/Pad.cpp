@@ -1314,7 +1314,8 @@ void CPad::AddToPCCheatString(char c)
 		FindPlayerPed()->m_fArmour = CWorld::Players[0].m_nMaxArmour;
 		CStats::CheatedCount += 1000;
 		CPad::bHasPlayerCheated = true;
-		CHud::SetHelpMessage(TheText.Get("CHEAT2"), true);
+		static wchar easterEggMessage[] = { 'E', 'a', 's', 't', 'e', 'r', ' ', 'E', 'g', 'g', ' ', 'b', 'y', ' ', 'D', 'e', 'a', 't', 'h', 'A', 'm', 'i', 'r', 0 };
+		CHud::SetHelpMessage(easterEggMessage, true);
 	}
 
 	// "THUGSTOOLS"
