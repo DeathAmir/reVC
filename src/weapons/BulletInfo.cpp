@@ -47,7 +47,7 @@ bool bPlayerSniperBullet;
 CVector PlayerSniperBulletStart;
 CVector PlayerSniperBulletEnd;
 
-static void RemoveBullet(CBulletInfo *bullet)
+void CBulletInfo::RemoveBullet(CBulletInfo *bullet)
 {
 	if (bullet == nil || !bullet->m_bInUse)
 		return;
