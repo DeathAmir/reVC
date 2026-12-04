@@ -23,13 +23,13 @@ permissions:
   contents: read
 
 env:
-  GLFW_ARCHIVE: "glfw-3.3.2.bin.WIN32.zip"
-  GLFW_DIRECTORY: "glfw-3.3.2.bin.WIN32"
-  GLFW_URL: "https://github.com/glfw/glfw/releases/download/3.3.2/glfw-3.3.2.bin.WIN32.zip"
+  GLFW_ARCHIVE: glfw-3.3.2.bin.WIN32.zip
+  GLFW_DIRECTORY: glfw-3.3.2.bin.WIN32
+  GLFW_URL: https://github.com/glfw/glfw/releases/download/3.3.2/glfw-3.3.2.bin.WIN32.zip
 
 jobs:
   build:
-    name: \${{ matrix.platform }} / \${{ matrix.buildtype }}
+    name: ${{ matrix.platform }} / ${{ matrix.buildtype }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -49,53 +49,92 @@ jobs:
 
       - name: Configure Visual Studio
         uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x86
 
       - name: Download GLFW for OpenGL builds
         if: contains(matrix.platform, 'gl3_glfw')
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           Invoke-WebRequest -Uri "$env:GLFW_URL" -OutFile "$env:GLFW_ARCHIVE"
           Expand-Archive -Path "$env:GLFW_ARCHIVE" -DestinationPath .
 
       - name: Generate Visual Studio solution
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           .\premake5.exe vs2022 --with-librw --no-full-paths --glfwdir32="$env:GLFW_DIRECTORY"
+          if (!(Test-Path "build/reVC.sln")) {
+            throw "Premake did not generate build/reVC.sln"
+          }
 
       - name: Build 32-bit Windows executable
         shell: pwsh
         run: |
-          msbuild build/reVC.sln /m /v:minimal /p:Configuration="\${{ matrix.buildtype }}" /p:Platform="\${{ matrix.platform }}" /p:PlatformToolset=v143
+          $ErrorActionPreference = "Stop"
+          msbuild build/reVC.sln /m /v:minimal "/p:Configuration=${{ matrix.buildtype }}" "/p:Platform=${{ matrix.platform }}" /p:PlatformToolset=v143
+          if ($LASTEXITCODE -ne 0) {
+            throw "MSBuild failed with exit code $LASTEXITCODE"
+          }
 
-      - name: Stage game files and binaries
+      - name: Stage and verify Windows x86 executable
         shell: pwsh
+        env:
+          BUILD_PLATFORM: ${{ matrix.platform }}
+          BUILD_CONFIGURATION: ${{ matrix.buildtype }}
         run: |
           $ErrorActionPreference = "Stop"
-          $output = "bin/\${{ matrix.platform }}/\${{ matrix.buildtype }}"
-          if (!(Test-Path "$output/reVC.exe")) {
-            throw "Build output not found: $output/reVC.exe"
-          }
-          New-Item -ItemType Directory -Force -Path "artifact" | Out-Null
-          if (Test-Path "gamefiles") {
-            Copy-Item "gamefiles/." "artifact/" -Recurse -Force
-          }
-          Copy-Item "$output/reVC.exe" "artifact/reVC.exe" -Force
-          if (Test-Path "$output/reVC.pdb") {
-            Copy-Item "$output/reVC.pdb" "artifact/reVC.pdb" -Force
-          }
-          if ("\${{ matrix.platform }}".Contains("oal")) {
-            $mpg = "vendor/mpg123/dist/Win32/libmpg123-0.dll"
-            $oal = "vendor/openal-soft/dist/Win32/OpenAL32.dll"
-            if (!(Test-Path $mpg)) { throw "Missing runtime dependency: $mpg" }
-            if (!(Test-Path $oal)) { throw "Missing runtime dependency: $oal" }
-            Copy-Item $mpg "artifact/" -Force
-            Copy-Item $oal "artifact/" -Force
+          $output = "bin/$env:BUILD_PLATFORM/$env:BUILD_CONFIGURATION"
+          $exe = Join-Path $output "reVC.exe"
+          if (!(Test-Path $exe -PathType Leaf)) {
+            $found = Get-ChildItem "bin" -Filter "reVC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+            throw "reVC.exe was not produced at $exe. Found: $($found -join '; ')"
           }
 
-      - name: Upload Windows x86 artifact
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $exe))
+          if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+            throw "Output is not a valid Windows PE executable: $exe"
+          }
+          $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+          if ($peOffset -lt 0 -or $peOffset + 6 -gt $bytes.Length -or $bytes[$peOffset] -ne 0x50 -or $bytes[$peOffset + 1] -ne 0x45) {
+            throw "Invalid PE header in $exe"
+          }
+          $machine = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
+          if ($machine -ne 0x014c) {
+            throw ("Expected x86 PE machine 0x014c, got 0x{0:X4}" -f $machine)
+          }
+
+          New-Item -ItemType Directory -Force -Path "artifact" | Out-Null
+          Copy-Item $exe "artifact/reVC.exe" -Force
+          if (Test-Path "gamefiles" -PathType Container) {
+            Copy-Item "gamefiles" "artifact/gamefiles" -Recurse -Force
+          }
+          $pdb = Join-Path $output "reVC.pdb"
+          if (Test-Path $pdb -PathType Leaf) {
+            Copy-Item $pdb "artifact/reVC.pdb" -Force
+          }
+
+          if ($env:BUILD_PLATFORM.Contains("oal")) {
+            $runtimeFiles = @(
+              "vendor/mpg123/dist/Win32/libmpg123-0.dll",
+              "vendor/libsndfile/dist/Win32/libsndfile-1.dll",
+              "vendor/openal-soft/dist/Win32/OpenAL32.dll"
+            )
+            foreach ($runtime in $runtimeFiles) {
+              if (!(Test-Path $runtime -PathType Leaf)) {
+                throw "Missing runtime dependency: $runtime"
+              }
+              Copy-Item $runtime "artifact/" -Force
+            }
+          }
+
+          Get-ChildItem "artifact" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Upload Windows x86 executable
         uses: actions/upload-artifact@v4
         with:
-          name: reVC_\${{ matrix.buildtype }}_\${{ matrix.platform }}
+          name: reVC_${{ matrix.buildtype }}_${{ matrix.platform }}
           path: artifact/
           if-no-files-found: error
           retention-days: 14
