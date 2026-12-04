@@ -1906,10 +1906,22 @@ cursorEnterCB(GLFWwindow* window, int entered) {
 void
 windowFocusCB(GLFWwindow* window, int focused) {
 	WindowFocused = !!focused;
-	if (!focused)
+	if (!focused) {
 		PSGLOBAL(cursorIsInWindow) = false;
-	else if (lastCursorMode == GLFW_CURSOR_DISABLED || glfwGetWindowAttrib(window, GLFW_HOVERED))
+		glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+		return;
+	}
+
+	glfwSetInputMode(window, GLFW_CURSOR, lastCursorMode);
+	if (lastCursorMode == GLFW_CURSOR_DISABLED) {
+		int winw, winh;
+		glfwGetWindowSize(window, &winw, &winh);
+		if (winw > 0 && winh > 0)
+			glfwSetCursorPos(window, winw * 0.5, winh * 0.5);
 		PSGLOBAL(cursorIsInWindow) = true;
+	} else {
+		PSGLOBAL(cursorIsInWindow) = glfwGetWindowAttrib(window, GLFW_HOVERED);
+	}
 }
 
 void
