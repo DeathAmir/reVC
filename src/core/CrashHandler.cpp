@@ -353,6 +353,29 @@ static void WriteStartupLog(BOOL vectoredHandlerInstalled)
     OutputDebugStringW(message);
 }
 
+static void ShowCrashDialog(EXCEPTION_POINTERS *exceptionPointers, const wchar_t *reason)
+{
+    DWORD code = 0;
+    void *address = NULL;
+    if (exceptionPointers && exceptionPointers->ExceptionRecord)
+    {
+        code = exceptionPointers->ExceptionRecord->ExceptionCode;
+        address = exceptionPointers->ExceptionRecord->ExceptionAddress;
+    }
+
+    wchar_t message[2048];
+    wsprintfW(
+        message,
+        L"The game encountered a fatal error and must close.\r\n\r\nReason: %s\r\nException: 0x%08lX\r\nFault address: %p\r\nProcess ID: %lu\r\nThread ID: %lu\r\n\r\nA crash dump and detailed report were saved when possible.\r\nCheck these locations:\r\n1. Game folder\\CrashDumps\\reVC_crash.log\r\n2. %%LOCALAPPDATA%%\\reVC\\CrashDumps\\reVC_crash.log\r\n3. %%TEMP%%\\reVC\\CrashDumps\\reVC_crash.log\r\n\r\nSend the .dmp and reVC_crash.log files for diagnosis.",
+        reason ? reason : L"Unhandled exception",
+        code,
+        address,
+        GetCurrentProcessId(),
+        GetCurrentThreadId()
+    );
+    MessageBoxW(NULL, message, L"reVC - Crash Report", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
+}
+
 static LONG CALLBACK ReVCVectoredExceptionHandler(EXCEPTION_POINTERS *exceptionPointers)
 {
     if (!exceptionPointers || !exceptionPointers->ExceptionRecord)
@@ -362,7 +385,10 @@ static LONG CALLBACK ReVCVectoredExceptionHandler(EXCEPTION_POINTERS *exceptionP
     if (exceptionCode == 0xC0000374)
     {
         if (InterlockedCompareExchange(&gCrashHandlerActive, 1, 0) == 0)
+        {
             WriteCrashArtifacts(exceptionPointers, L"Vectored heap corruption exception");
+            ShowCrashDialog(exceptionPointers, L"Heap corruption (0xC0000374)");
+        }
     }
 
     return EXCEPTION_CONTINUE_SEARCH;
@@ -371,7 +397,10 @@ static LONG CALLBACK ReVCVectoredExceptionHandler(EXCEPTION_POINTERS *exceptionP
 static LONG WINAPI ReVCUnhandledExceptionFilter(EXCEPTION_POINTERS *exceptionPointers)
 {
     if (InterlockedCompareExchange(&gCrashHandlerActive, 1, 0) == 0)
+    {
         WriteCrashArtifacts(exceptionPointers, L"Unhandled Windows exception");
+        ShowCrashDialog(exceptionPointers, L"Unhandled Windows exception");
+    }
 
     return EXCEPTION_EXECUTE_HANDLER;
 }
