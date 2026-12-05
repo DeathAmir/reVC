@@ -14,8 +14,8 @@ enum
 void*
 NodeNameConstructor(void *object, RwInt32 offsetInObject, RwInt32 sizeInObject)
 {
-	if(gPluginOffset > 0)
-		NODENAMEEXT(object)[0] = '\0';
+	if(gPluginOffset >= 0)
+		memset(NODENAMEEXT(object), 0, 24);
 	return object;
 }
 
@@ -28,15 +28,27 @@ NodeNameDestructor(void *object, RwInt32 offsetInObject, RwInt32 sizeInObject)
 void*
 NodeNameCopy(void *dstObject, const void *srcObject, RwInt32 offsetInObject, RwInt32 sizeInObject)
 {
-	strncpy(NODENAMEEXT(dstObject), NODENAMEEXT(srcObject), 23);
+	if(gPluginOffset >= 0 && dstObject && srcObject){
+		strncpy(NODENAMEEXT(dstObject), NODENAMEEXT(srcObject), 23);
+		NODENAMEEXT(dstObject)[23] = '\0';
+	}
 	return nil;
 }
 
 RwStream*
 NodeNameStreamRead(RwStream *stream, RwInt32 binaryLength, void *object, RwInt32 offsetInObject, RwInt32 sizeInObject)
 {
-	RwStreamRead(stream, NODENAMEEXT(object), binaryLength);
-	NODENAMEEXT(object)[binaryLength] = '\0';
+	if(stream == nil || object == nil || gPluginOffset < 0 || binaryLength < 0)
+		return nil;
+	char *name = NODENAMEEXT(object);
+	memset(name, 0, 24);
+	RwInt32 copyLength = binaryLength > 23 ? 23 : binaryLength;
+	if(copyLength > 0 && RwStreamRead(stream, name, copyLength) != (RwUInt32)copyLength)
+		return nil;
+	if(binaryLength > copyLength)
+		RwStreamSkip(stream, binaryLength - copyLength);
+	name[copyLength] = '\0';
+	name[23] = '\0';
 	return stream;
 }
 
@@ -50,8 +62,13 @@ NodeNameStreamWrite(RwStream *stream, RwInt32 binaryLength, const void *object, 
 RwInt32
 NodeNameStreamGetSize(const void *object, RwInt32 offsetInObject, RwInt32 sizeInObject)
 {
-	char *name = NODENAMEEXT(object);	// can't be nil
-	return name ? (RwInt32)rwstrlen(name) : 0;
+	if(object == nil || gPluginOffset < 0)
+		return 0;
+	const char *name = NODENAMEEXT(object);
+	RwInt32 length = 0;
+	while(length < 23 && name[length] != '\0')
+		length++;
+	return length;
 }
 
 bool
@@ -71,7 +88,7 @@ NodeNamePluginAttach(void)
 char*
 GetFrameNodeName(RwFrame *frame)
 {
-	if(gPluginOffset < 0)
+	if(frame == nil || gPluginOffset < 0)
 		return nil;
 	return NODENAMEEXT(frame);
 }
