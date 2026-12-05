@@ -45,7 +45,7 @@ jobs:
       - name: Generate 64-bit Visual Studio solution
         shell: pwsh
         run: |
-          ./premake5.exe vs2019 --with-librw --no-full-paths --glfwdir64=$env:GLFW_DIR
+          ./premake5 vs2019 --with-librw --no-full-paths --glfwdir64=$env:GLFW_DIR
 
       - name: Build x64
         shell: pwsh
