@@ -62,18 +62,3 @@ replace_once(
 
 path.write_text(source, encoding="utf-8", newline="")
 
-workflow = Path(".github/workflows/reVC_msvc_x86.yml")
-content = workflow.read_text(encoding="utf-8")
-needle = """    - name: Configure build
-      run: |
-        ./premake5 vs2019 --with-librw --no-full-paths --glfwdir32=${{env.GLFW_BASE}}"""
-replacement = """    - name: Patch vendored librw before build
-      shell: pwsh
-      run: |
-        python tools/patch_librw.py
-    - name: Configure build
-      run: |
-        ./premake5 vs2019 --with-librw --no-full-paths --glfwdir32=${{env.GLFW_BASE}}"""
-if content.count(needle) != 1:
-    raise SystemExit("Expected exactly one Configure build step in x86 workflow")
-workflow.write_text(content.replace(needle, replacement, 1), encoding="utf-8", newline="")
