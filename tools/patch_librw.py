@@ -336,5 +336,107 @@ replace_once(
 \t\tm->destroy();"""
 )
 
+
+replace_once(
+"""\tfor(int32 i = 0; i < geo->numTriangles; i++)
+\t\tif(geo->triangles[i].matId >= geo->matList.numMaterials)
+\t\t\tgoto fail;""",
+"""\tif(!(geo->flags & NATIVE))
+\t\tfor(int32 i = 0; i < geo->numTriangles; i++)
+\t\t\tif(geo->triangles[i].matId >= geo->matList.numMaterials)
+\t\t\t\tgoto fail;"""
+)
+
+replace_once(
+"""\tint32 *indices = nil;
+\tint32 numMat;
+\tif(!findChunk(stream, ID_STRUCT, nil, nil)){""",
+"""\tint32 *indices = nil;
+\tint32 numMat;
+\tuint32 structSize;
+\tif(stream == nil || !findChunk(stream, ID_STRUCT, &structSize, nil)){"""
+)
+
+replace_once(
+"""\tnumMat = stream->readI32();
+\tif(numMat < 0 || numMat > 4096)
+\t\tgoto fail;
+\tif(numMat == 0)
+\t\treturn matlist;""",
+"""\tnumMat = stream->readI32();
+\tif(numMat < 0 || numMat > 4096 ||
+\t   structSize != 4 + (uint32)numMat*4)
+\t\tgoto fail;
+\tif(numMat == 0)
+\t\treturn matlist;"""
+)
+
+replace_once(
+"""\t\tif(indices[i] >= 0){
+\t\t\tif(indices[i] >= i)
+\t\t\t\tgoto fail;""",
+"""\t\tif(indices[i] >= 0){
+\t\t\tif(indices[i] >= i)
+\t\t\t\tgoto fail;"""
+)
+
+replace_once(
+"""\t\t}else{
+\t\t\tif(!findChunk(stream, ID_MATERIAL, nil, nil)){""",
+"""\t\t}else{
+\t\t\tif(indices[i] != -1)
+\t\t\t\tgoto fail;
+\t\t\tif(!findChunk(stream, ID_MATERIAL, nil, nil)){"""
+)
+
+replace_once(
+"""\tuint32 length, version;
+\tMatStreamData buf;
+
+\tif(!findChunk(stream, ID_STRUCT, nil, &version)){
+\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\treturn nil;
+\t}
+\tstream->read8(&buf, sizeof(buf));""",
+"""\tuint32 length, version, structSize;
+\tMatStreamData buf = {};
+
+\tif(stream == nil || !findChunk(stream, ID_STRUCT, &structSize, &version) ||
+\t   structSize != sizeof(buf) + (version >= 0x30400 ? 12 : 0)){
+\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\treturn nil;
+\t}
+\tif(stream->read8(&buf, sizeof(buf)) != sizeof(buf))
+\t\treturn nil;"""
+)
+
+replace_once(
+"""\tif(version < 0x30400)
+\t\tmat->surfaceProps = defaultSurfaceProps;
+\telse
+\t\tstream->read32(&mat->surfaceProps, sizeof(SurfaceProperties));
+\tif(buf.textured){""",
+"""\tif(version < 0x30400)
+\t\tmat->surfaceProps = defaultSurfaceProps;
+\telse if(stream->read32(&mat->surfaceProps, sizeof(SurfaceProperties)) != sizeof(SurfaceProperties))
+\t\tgoto fail;
+\tif(buf.textured != 0 && buf.textured != 1)
+\t\tgoto fail;
+\tif(buf.textured){"""
+)
+
+replace_once(
+"""\t\tmat->texture = Texture::streamRead(stream);
+\t}
+
+\tmaterialRights[0] = 0;""",
+"""\t\tmat->texture = Texture::streamRead(stream);
+\t\tif(mat->texture == nil)
+\t\t\tgoto fail;
+\t}
+
+\tmaterialRights[0] = 0;"""
+)
+
 path.write_text(source, encoding="utf-8", newline="")
 
