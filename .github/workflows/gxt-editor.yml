@@ -1,5 +1,7 @@
 name: GXT Editor
 
+# Builds the standalone editor for 64-bit and 32-bit Windows.
+
 on:
   push:
     branches: [miami]
