@@ -997,45 +997,58 @@ CVehicleModelInfo::LoadVehicleColours(void)
 
 	for(i = 0; i < 256; i++)
 		ms_colourTextureTable[i] = nil;
+	for(i = 0; i < 256; i++){
+		ms_vehicleColourTable[i].red = 0;
+		ms_vehicleColourTable[i].green = 0;
+		ms_vehicleColourTable[i].blue = 0;
+		ms_vehicleColourTable[i].alpha = 0xFF;
+	}
+	if(fd < 0)
+		return;
 
-	section = 0;
+	section = NONE;
 	numCols = 0;
 	while(CFileMgr::ReadLine(fd, line, sizeof(line))){
-		// find first valid character in line
-		for(start = 0; ; start++)
-			if(line[start] > ' ' || line[start] == '\0' || line[start] == '\n')
-				break;
-		// find end of line
-		for(end = start; ; end++){
-			if(line[end] == '\0' || line[end] == '\n')
-				break;
-			if(line[end] == ',' || line[end] == '\r')
+		line[sizeof(line)-1] = '\\0';
+		for(start = 0; start < (int)sizeof(line)-1 && line[start] <= ' '; start++)
+			;
+		for(end = start; end < (int)sizeof(line)-1 && line[end] != '\\0' && line[end] != '\\n'; end++)
+			if(line[end] == ',' || line[end] == '\\r')
 				line[end] = ' ';
-		}
-		line[end] = '\0';
+		line[end] = '\\0';
 
-		// empty line
-		if(line[start] == '#' || line[start] == '\0')
+		if(line[start] == '#' || line[start] == '\\0')
 			continue;
 
 		if(section == NONE){
-			if(line[start] == 'c' && line[start + 1] == 'o' && line[start + 2] == 'l')
+			if(strncmp(&line[start], "col", 3) == 0)
 				section = COLOURS;
-			if(line[start] == 'c' && line[start + 1] == 'a' && line[start + 2] == 'r')
+			else if(strncmp(&line[start], "car", 3) == 0)
 				section = CARS;
-		}else if(line[start] == 'e' && line[start + 1] == 'n' && line[start + 2] == 'd'){
+			continue;
+		}
+		if(strncmp(&line[start], "end", 3) == 0){
 			section = NONE;
-		}else if(section == COLOURS){
-			sscanf(&line[start],	// BUG: games doesn't add start
-				"%d %d %d", &r, &g, &b);
+			continue;
+		}
+
+		if(section == COLOURS){
+			if(numCols >= 256)
+				continue;
+			if(sscanf(&line[start], "%d %d %d", &r, &g, &b) != 3)
+				continue;
+			if(r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
+				continue;
 			ms_vehicleColourTable[numCols].red = r;
 			ms_vehicleColourTable[numCols].green = g;
 			ms_vehicleColourTable[numCols].blue = b;
 			ms_vehicleColourTable[numCols].alpha = 0xFF;
 			numCols++;
 		}else if(section == CARS){
-			n = sscanf(&line[start],	// BUG: games doesn't add start
-				"%s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d",
+			memset(name, 0, sizeof(name));
+			memset(colors, 0, sizeof(colors));
+			n = sscanf(&line[start],
+				"%63s %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d",
 				name,
 				&colors[0], &colors[1],
 				&colors[2], &colors[3],
@@ -1045,11 +1058,23 @@ CVehicleModelInfo::LoadVehicleColours(void)
 				&colors[10], &colors[11],
 				&colors[12], &colors[13],
 				&colors[14], &colors[15]);
-			CVehicleModelInfo *mi = (CVehicleModelInfo*)CModelInfo::GetModelInfo(name, nil);
-			assert(mi);
-			mi->m_numColours = (n-1)/2;
-			for(i = 0; i < mi->m_numColours; i++){
-				mi->m_colours1[i] = colors[i*2 + 0];
+			if(n < 3 || n > 17 || ((n - 1) & 1))
+				continue;
+			CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(name, nil);
+			if(baseInfo == nil || baseInfo->GetModelType() != MITYPE_VEHICLE)
+				continue;
+			CVehicleModelInfo *mi = (CVehicleModelInfo*)baseInfo;
+			int numColours = (n - 1) / 2;
+			bool valid = true;
+			for(i = 0; i < numColours; i++)
+				if(colors[i*2] < 0 || colors[i*2] > 255 ||
+				   colors[i*2 + 1] < 0 || colors[i*2 + 1] > 255)
+					valid = false;
+			if(!valid)
+				continue;
+			mi->m_numColours = numColours;
+			for(i = 0; i < numColours; i++){
+				mi->m_colours1[i] = colors[i*2];
 				mi->m_colours2[i] = colors[i*2 + 1];
 			}
 		}
