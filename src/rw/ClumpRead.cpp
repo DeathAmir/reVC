@@ -1,5 +1,7 @@
 #include "common.h"
 
+void RpClumpGtaCancelStream(void);
+
 struct rpGeometryList
 {
 	RpGeometry **geometries;
@@ -226,7 +228,7 @@ RpClumpGtaStreamRead2(RwStream *stream)
 		RpClumpGtaCancelStream();
 		return nil;
 	}
-	if(streamPosition < 0 || STREAMPOS(stream) > streamPosition){
+	if(streamPosition < 0 || (uint32)STREAMPOS(stream) > (uint32)streamPosition){
 		RpClumpGtaCancelStream();
 		return nil;
 	}
