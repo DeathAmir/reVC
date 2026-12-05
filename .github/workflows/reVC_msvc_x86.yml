@@ -32,6 +32,10 @@ jobs:
       name: Unpack archives
       run: |
           7z x ${{env.GLFW_FILE}}
+    - name: Patch vendored librw before build
+      shell: pwsh
+      run: |
+        python tools/patch_librw.py
     - name: Configure build
       run: |
         ./premake5 vs2019 --with-librw --no-full-paths --glfwdir32=${{env.GLFW_BASE}}
