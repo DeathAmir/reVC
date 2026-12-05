@@ -114,5 +114,227 @@ replace_once(
 	n += this->numMorphTargets;"""
 )
 
+
+replace_once(
+"""\t\tuint8 *data = (uint8*)rwNew(sz, MEMDUR_EVENT | ID_GEOMETRY);
+\t\tgeo->triangles = (Triangle*)data;
+\t\tdata += geo->numTriangles*sizeof(Triangle);
+\t\tif(geo->flags & PRELIT && geo->numVertices){
+\t\t\tgeo->colors = (RGBA*)data;
+\t\t\tdata += geo->numVertices*sizeof(RGBA);
+\t\t}
+\t\tif(geo->numVertices)
+\t\t\tfor(int32 i = 0; i < geo->numTexCoordSets; i++){
+\t\t\t\tgeo->texCoords[i] = (TexCoords*)data;
+\t\t\t\tdata += geo->numVertices*sizeof(TexCoords);
+\t\t\t}""",
+"""\t\tuint8 *data = sz ? (uint8*)rwNew(sz, MEMDUR_EVENT | ID_GEOMETRY) : nil;
+\t\tif(sz && data == nil){
+\t\t\trwFree(geo);
+\t\t\tnumAllocated--;
+\t\t\treturn nil;
+\t\t}
+\t\tgeo->triangles = (Triangle*)data;
+\t\tif(data)
+\t\t\tdata += geo->numTriangles*sizeof(Triangle);
+\t\tif(geo->flags & PRELIT && geo->numVertices){
+\t\t\tgeo->colors = (RGBA*)data;
+\t\t\tdata += geo->numVertices*sizeof(RGBA);
+\t\t}
+\t\tif(geo->numVertices)
+\t\t\tfor(int32 i = 0; i < geo->numTexCoordSets; i++){
+\t\t\t\tgeo->texCoords[i] = (TexCoords*)data;
+\t\t\t\tdata += geo->numVertices*sizeof(TexCoords);
+\t\t\t}"""
+)
+
+replace_once(
+"""\tgeo->addMorphTargets(1);
+
+\tgeo->matList.init();""",
+"""\tgeo->addMorphTargets(1);
+\tif(geo->numMorphTargets != 1 || geo->morphTargets == nil){
+\t\trwFree(geo->triangles);
+\t\trwFree(geo->morphTargets);
+\t\trwFree(geo);
+\t\tnumAllocated--;
+\t\treturn nil;
+\t}
+
+\tgeo->matList.init();"""
+)
+
+replace_once(
+"""\tuint32 version;
+\tGeoStreamData buf = {};
+\tSurfaceProperties surfProps;
+\tMaterialList *ret;""",
+"""\tuint32 version, structSize;
+\tGeoStreamData buf = {};
+\tSurfaceProperties surfProps;
+\tMaterialList *ret;"""
+)
+
+replace_once(
+"""\tif(!findChunk(stream, ID_STRUCT, nil, &version)){
+\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\treturn nil;
+\t}
+\tif(stream->read32(&buf, sizeof(buf)) != sizeof(buf) ||
+\t   buf.numMorphTargets < 1 || buf.numMorphTargets > 64)
+\t\treturn nil;""",
+"""\tif(stream == nil || !findChunk(stream, ID_STRUCT, &structSize, &version)){
+\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\treturn nil;
+\t}
+\tif(structSize != sizeof(buf) + (version < 0x34000 ? 12 : 0) ||
+\t   stream->read32(&buf, sizeof(buf)) != sizeof(buf) ||
+\t   buf.numVertices < 0 || buf.numVertices > 65535 ||
+\t   buf.numTriangles < 0 || buf.numTriangles > 65535 ||
+\t   buf.numMorphTargets < 1 || buf.numMorphTargets > 16)
+\t\treturn nil;"""
+)
+
+replace_once(
+"""\tgeo->addMorphTargets(buf.numMorphTargets-1);
+\tif(version < 0x34000 && stream->read32(&surfProps, 12) != 12)""",
+"""\tgeo->addMorphTargets(buf.numMorphTargets-1);
+\tif(geo->numMorphTargets != buf.numMorphTargets || geo->morphTargets == nil)
+\t\tgoto fail;
+\tif(version < 0x34000 && stream->read32(&surfProps, 12) != 12)"""
+)
+
+replace_once(
+"""\t\t\tgeo->triangles[i].v[0]  = tribuf[0] >> 16;
+\t\t\tgeo->triangles[i].v[1]  = tribuf[0];
+\t\t\tgeo->triangles[i].v[2]  = tribuf[1] >> 16;
+\t\t\tgeo->triangles[i].matId = tribuf[1];""",
+"""\t\t\tuint32 v0 = tribuf[0] >> 16;
+\t\t\tuint32 v1 = tribuf[0] & 0xFFFF;
+\t\t\tuint32 v2 = tribuf[1] >> 16;
+\t\t\tuint32 materialId = tribuf[1] & 0xFFFF;
+\t\t\tif(v0 >= (uint32)geo->numVertices ||
+\t\t\t   v1 >= (uint32)geo->numVertices ||
+\t\t\t   v2 >= (uint32)geo->numVertices)
+\t\t\t\tgoto fail;
+\t\t\tgeo->triangles[i].v[0] = v0;
+\t\t\tgeo->triangles[i].v[1] = v1;
+\t\t\tgeo->triangles[i].v[2] = v2;
+\t\t\tgeo->triangles[i].matId = materialId;"""
+)
+
+replace_once(
+"""\tif(ret == nil)
+\t\tgoto fail;
+\tif(s_plglist.streamRead(stream, geo))""",
+"""\tif(ret == nil)
+\t\tgoto fail;
+\tfor(int32 i = 0; i < geo->numTriangles; i++)
+\t\tif(geo->triangles[i].matId >= geo->matList.numMaterials)
+\t\t\tgoto fail;
+\tif(s_plglist.streamRead(stream, geo))"""
+)
+
+replace_once(
+"""\tif(n <= 0 || this->numMorphTargets < 0 ||
+\t   n > 64 - this->numMorphTargets)
+\t\treturn;
+\tn += this->numMorphTargets;
+
+\tint32 sz;
+\tsz = sizeof(MorphTarget);
+\tif(!(this->flags & NATIVE)){
+\t\tsz += this->numVertices*sizeof(V3d);
+\t\tif(this->flags & NORMALS)
+\t\t\tsz += this->numVertices*sizeof(V3d);
+\t}""",
+"""\tif(n <= 0 || this->numMorphTargets < 0 ||
+\t   n > 16 - this->numMorphTargets)
+\t\treturn;
+\tn += this->numMorphTargets;
+
+\tuint64 sz64 = sizeof(MorphTarget);
+\tif(!(this->flags & NATIVE)){
+\t\tsz64 += (uint64)this->numVertices*sizeof(V3d);
+\t\tif(this->flags & NORMALS)
+\t\t\tsz64 += (uint64)this->numVertices*sizeof(V3d);
+\t}
+\tif(sz64 == 0 || sz64 > 0x7FFFFFFFu ||
+\t   (uint64)n * sz64 > 0x7FFFFFFFu)
+\t\treturn;
+\tint32 sz = (int32)sz64;"""
+)
+
+replace_once(
+"""\tif(this->numMorphTargets){
+\t\tmts = (MorphTarget*)rwResize(this->morphTargets, n*sz, MEMDUR_EVENT | ID_GEOMETRY);
+\t\tthis->morphTargets = mts;""",
+"""\tif(this->numMorphTargets){
+\t\tmts = (MorphTarget*)rwResize(this->morphTargets, n*sz, MEMDUR_EVENT | ID_GEOMETRY);
+\t\tif(mts == nil)
+\t\t\treturn;
+\t\tthis->morphTargets = mts;"""
+)
+
+replace_once(
+"""\t}else{
+\t\tmts = (MorphTarget*)rwNew(n*sz, MEMDUR_EVENT | ID_GEOMETRY);
+\t\tthis->morphTargets = mts;
+\t}
+
+\t// Set up everything and initialize the bounding sphere for new morph targets""",
+"""\t}else{
+\t\tmts = (MorphTarget*)rwNew(n*sz, MEMDUR_EVENT | ID_GEOMETRY);
+\t\tif(mts == nil)
+\t\t\treturn;
+\t\tthis->morphTargets = mts;
+\t}
+
+\t// Set up everything and initialize the bounding sphere for new morph targets"""
+)
+
+replace_once(
+"""\tnumMat = stream->readI32();
+\tif(numMat == 0)
+\t\treturn matlist;""",
+"""\tnumMat = stream->readI32();
+\tif(numMat < 0 || numMat > 4096)
+\t\tgoto fail;
+\tif(numMat == 0)
+\t\treturn matlist;"""
+)
+
+replace_once(
+"""\tindices = (int32*)rwMalloc(numMat*4, MEMDUR_FUNCTION | ID_MATERIAL);
+\tstream->read32(indices, numMat*4);
+
+\tMaterial *m;
+\tfor(int32 i = 0; i < numMat; i++){
+\t\tif(indices[i] >= 0){
+\t\t\tm = matlist->materials[indices[i]];
+\t\t\tm->addRef();""",
+"""\tindices = (int32*)rwMalloc(numMat*4, MEMDUR_FUNCTION | ID_MATERIAL);
+\tif(indices == nil || stream->read32(indices, numMat*4) != (uint32)(numMat*4))
+\t\tgoto fail;
+
+\tMaterial *m;
+\tfor(int32 i = 0; i < numMat; i++){
+\t\tif(indices[i] >= 0){
+\t\t\tif(indices[i] >= i)
+\t\t\t\tgoto fail;
+\t\t\tm = matlist->materials[indices[i]];
+\t\t\tm->addRef();"""
+)
+
+replace_once(
+"""\t\tmatlist->appendMaterial(m);
+\t\tm->destroy();""",
+"""\t\tif(matlist->appendMaterial(m) < 0){
+\t\t\tm->destroy();
+\t\t\tgoto fail;
+\t\t}
+\t\tm->destroy();"""
+)
+
 path.write_text(source, encoding="utf-8", newline="")
 
