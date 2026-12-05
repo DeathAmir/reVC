@@ -926,10 +926,11 @@ CFileLoader::LoadVehicleObject(const char *line)
 	CVehicleModelInfo *mi;
 	char *p;
 
-	sscanf(line, "%d %s %s %s %s %s %s %s %d %d %x %d %f",
-		&id, model, txd,
-		type, handlingId, gamename, animFile, vehclass,
-		&frequency, &level, &comprules, &misc, &wheelScale);
+	if(sscanf(line, "%d %23s %23s %7s %15s %31s %15s %11s %d %d %x %d %f",
+	           &id, model, txd,
+	           type, handlingId, gamename, animFile, vehclass,
+	           &frequency, &level, &comprules, &misc, &wheelScale) != 13)
+		return;
 
 	mi = CModelInfo::AddVehicleModel(id);
 	mi->SetModelName(model);
@@ -1005,10 +1006,11 @@ CFileLoader::LoadPedObject(const char *line)
 	int animGroupId;
 	int radio1, radio2;
 
-	sscanf(line, "%d %s %s %s %s %s %x %s %d %d",
+	if(sscanf(line, "%d %23s %23s %23s %23s %23s %x %15s %d %d",
 	          &id, model, txd,
 	          pedType, pedStats, animGroup, &carsCanDrive,
-		  animFile, &radio1, &radio2);
+	          animFile, &radio1, &radio2) != 10)
+		return;
 
 	mi = CModelInfo::AddPedModel(id);
 	mi->SetModelName(model);
@@ -1033,7 +1035,8 @@ CFileLoader::LoadPathHeader(const char *line, int &type)
 	int id;
 	char modelname[32];
 
-	sscanf(line, "%d %d %s", &type, &id, modelname);
+	if(sscanf(line, "%d %d %31s", &type, &id, modelname) != 3)
+		return -1;
 	return id;
 }
 
@@ -1261,12 +1264,12 @@ CFileLoader::LoadObjectInstance(const char *line)
 	CEntity *entity;
 	float area;
 
-	if(sscanf(line, "%d %s %f %f %f %f %f %f %f %f %f %f %f",
+	if(sscanf(line, "%d %23s %f %f %f %f %f %f %f %f %f %f %f",
 	          &id, name, &area,
 	          &trans.x, &trans.y, &trans.z,
 	          &scale.x, &scale.y, &scale.z,
 	          &axis.x, &axis.y, &axis.z, &angle) != 13){
-		if(sscanf(line, "%d %s %f %f %f %f %f %f %f %f %f %f",
+		if(sscanf(line, "%d %23s %f %f %f %f %f %f %f %f %f %f",
 		          &id, name,
 		          &trans.x, &trans.y, &trans.z,
 		          &scale.x, &scale.y, &scale.z,
@@ -1339,7 +1342,7 @@ CFileLoader::LoadZone(const char *line)
 	float minx, miny, minz;
 	float maxx, maxy, maxz;
 
-	if(sscanf(line, "%s %d %f %f %f %f %f %f %d", name, &type, &minx, &miny, &minz, &maxx, &maxy, &maxz, &level) == 9)
+	if(sscanf(line, "%23s %d %f %f %f %f %f %f %d", name, &type, &minx, &miny, &minz, &maxx, &maxy, &maxz, &level) == 9)
 		CTheZones::CreateZone(name, (eZoneType)type, minx, miny, minz, maxx, maxy, maxz, (eLevelName)level);
 }
 
@@ -1352,12 +1355,12 @@ CFileLoader::LoadCullZone(const char *line)
 	int flags;
 	int wantedLevelDrop = 0;
 
-	sscanf(line, "%f %f %f %f %f %f %f %f %f %d %d",
-		&pos.x, &pos.y, &pos.z,
-		&minx, &miny, &minz,
-		&maxx, &maxy, &maxz,
-		&flags, &wantedLevelDrop);
-	CCullZones::AddCullZone(pos, minx, maxx, miny, maxy, minz, maxz, flags, wantedLevelDrop);
+	if(sscanf(line, "%f %f %f %f %f %f %f %f %f %d %d",
+	           &pos.x, &pos.y, &pos.z,
+	           &minx, &miny, &minz,
+	           &maxx, &maxy, &maxz,
+	           &flags, &wantedLevelDrop) == 11)
+		CCullZones::AddCullZone(pos, minx, maxx, miny, maxy, minz, maxz, flags, wantedLevelDrop);
 }
 
 // unused
@@ -1491,22 +1494,28 @@ CFileLoader::ReloadObject(const char *line)
 	uint32 flags;
 	CSimpleModelInfo *mi;
 
-	if(sscanf(line, "%d %s %s %d", &id, model, txd, &numObjs) != 4)
+	if(sscanf(line, "%d %23s %23s %d", &id, model, txd, &numObjs) != 4 ||
+	   numObjs < 1 || numObjs > 3)
 		return;
 
 	switch(numObjs){
 	case 1:
-		sscanf(line, "%d %s %s %d %f %d",
-			&id, model, txd, &numObjs, &dist[0], &flags);
+		if(sscanf(line, "%d %23s %23s %d %f %d",
+		          &id, model, txd, &numObjs, &dist[0], &flags) != 6)
+			return;
 		break;
 	case 2:
-		sscanf(line, "%d %s %s %d %f %f %d",
-			&id, model, txd, &numObjs, &dist[0], &dist[1], &flags);
+		if(sscanf(line, "%d %23s %23s %d %f %f %d",
+		          &id, model, txd, &numObjs, &dist[0], &dist[1], &flags) != 7)
+			return;
 		break;
 	case 3:
-		sscanf(line, "%d %s %s %d %f %f %f %d",
-			&id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags);
+		if(sscanf(line, "%d %23s %23s %d %f %f %f %d",
+		          &id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags) != 8)
+			return;
 		break;
+	default:
+		return;
 	}
 
 	mi = (CSimpleModelInfo*) CModelInfo::GetModelInfo(id);
