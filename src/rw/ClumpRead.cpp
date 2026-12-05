@@ -222,11 +222,15 @@ RpClumpGtaStreamRead2(RwStream *stream)
 	RpAtomic *atomic;
 	RpClump *clump;
 
-	if(stream == nil || !gClumpReadActive || streamPosition < 0 ||
-	   STREAMPOS(stream) > streamPosition){
+	if(stream == nil || !gClumpReadActive){
 		RpClumpGtaCancelStream();
 		return nil;
 	}
+	if(streamPosition < 0 || STREAMPOS(stream) > streamPosition){
+		RpClumpGtaCancelStream();
+		return nil;
+	}
+
 	clump = RpClumpCreate();
 	if(clump == nil){
 		RpClumpGtaCancelStream();
@@ -236,35 +240,28 @@ RpClumpGtaStreamRead2(RwStream *stream)
 	RwStreamSkip(stream, streamPosition - STREAMPOS(stream));
 
 	if(GeometryListStreamRead2(stream, &gGeomList) == nil){
-		GeometryListDeinitialize(&gGeomList);
-		rwFrameListDeinitialize(&gFrameList);
+		RpClumpGtaCancelStream();
 		RpClumpDestroy(clump);
 		return nil;
 	}
 
 	if(gFrameList.numFrames <= 0 || gFrameList.frames == nil || gFrameList.frames[0] == nil){
-		GeometryListDeinitialize(&gGeomList);
-		rwFrameListDeinitialize(&gFrameList);
-		gFrameList.frames = nil;
-		gFrameList.numFrames = 0;
+		RpClumpGtaCancelStream();
 		RpClumpDestroy(clump);
-		gClumpReadActive = false;
 		return nil;
 	}
 	RpClumpSetFrame(clump, gFrameList.frames[0]);
 
 	for(i = 0; i < gClumpInfo.numAtomics; i++){
 		if(!RwStreamFindChunk(stream, rwID_ATOMIC, nil, &version)){
-			GeometryListDeinitialize(&gGeomList);
-			rwFrameListDeinitialize(&gFrameList);
+			RpClumpGtaCancelStream();
 			RpClumpDestroy(clump);
 			return nil;
 		}
 
 		atomic = ClumpAtomicStreamRead(stream, &gFrameList, &gGeomList);
 		if(atomic == nil){
-			GeometryListDeinitialize(&gGeomList);
-			rwFrameListDeinitialize(&gFrameList);
+			RpClumpGtaCancelStream();
 			RpClumpDestroy(clump);
 			return nil;
 		}
@@ -272,18 +269,12 @@ RpClumpGtaStreamRead2(RwStream *stream)
 		RpClumpAddAtomic(clump, atomic);
 	}
 
-	GeometryListDeinitialize(&gGeomList);
-	rwFrameListDeinitialize(&gFrameList);
-	gFrameList.frames = nil;
-	gFrameList.numFrames = 0;
-	gClumpReadActive = false;
-	numberGeometrys = 0;
-	streamPosition = 0;
+	RpClumpGtaCancelStream();
 	return clump;
 }
 
-void
-RpClumpGtaCancelStream(void)
+static void
+ResetClumpReadState(void)
 {
 	GeometryListDeinitialize(&gGeomList);
 	rwFrameListDeinitialize(&gFrameList);
@@ -293,4 +284,10 @@ RpClumpGtaCancelStream(void)
 	numberGeometrys = 0;
 	streamPosition = 0;
 	gClumpReadActive = false;
+}
+
+void
+RpClumpGtaCancelStream(void)
+{
+	ResetClumpReadState();
 }
