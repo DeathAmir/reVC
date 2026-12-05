@@ -121,7 +121,7 @@ class App{
  static void openS(Fl_Widget*,void*p){((App*)p)->openScm();}static void saveS(Fl_Widget*,void*p){((App*)p)->saveScm();}
  static void openI(Fl_Widget*,void*p){((App*)p)->openImg();}static void saveI(Fl_Widget*,void*p){((App*)p)->saveImg();}static void importI(Fl_Widget*,void*p){((App*)p)->importImg();}static void replaceI(Fl_Widget*,void*p){((App*)p)->replaceImg();}static void renameI(Fl_Widget*,void*p){((App*)p)->renameImg();}static void deleteI(Fl_Widget*,void*p){((App*)p)->deleteImg();}static void extractI(Fl_Widget*,void*p){((App*)p)->extractImg();}static void extractAllI(Fl_Widget*,void*p){((App*)p)->extractAll();}
  void setStatus(const std::string&s){status->value(s.c_str());}
- Fl_Button* btn(Fl_Group*g,int x,int y,int w,const char*label,Fl_Callback*cb){auto*b=new Fl_Button(x,y,w,30,label);b->callback(cb,this);g->add(b);return b;}
+ Fl_Button* btn(Fl_Group*g,int x,int y,int w,const char*label,Fl_Callback*cb){auto*b=new Fl_Button(x,y,w,30,label);b->callback(cb,this);return b;}
  void refreshEntries(){entries->clear();gxtText->text("");key->value("");entryIndex=-1;if(tableIndex<0||tableIndex>=int(gxt.tables.size()))return;for(auto&e:gxt.tables[tableIndex].entries){std::string s=e.key+" | "+toUtf8(e.text);entries->add(s.c_str());}}
  void openGxt(){auto p=pickFile("Open Vice City GXT","GXT\t*.gxt");if(p.empty())return;try{gxt.load(p);tables->clear();for(auto&t:gxt.tables)tables->add(t.name.c_str());tableIndex=-1;if(!gxt.tables.empty()){tables->value(1);selectTable();}setStatus("Loaded "+p);}catch(const std::exception&e){errorBox(e);}}
  void saveGxt(){if(gxt.tables.empty()){fl_alert("Open a GXT first.");return;}auto p=pickFile("Save GXT As","GXT\t*.gxt",true);if(p.empty())return;try{gxt.save(p);setStatus("Saved "+p);fl_message("GXT saved.");}catch(const std::exception&e){errorBox(e);}}
@@ -148,11 +148,11 @@ public:
   auto*tabs=new Fl_Tabs(10,10,1100,700);
   auto*g=new Fl_Group(10,35,1100,670,"GXT Text");
   btn(g,22,48,100,"Open GXT",openG);btn(g,128,48,100,"Save As",saveG);btn(g,234,48,100,"Add Entry",addG);btn(g,340,48,110,"Delete",delG);
-  tables=new Fl_Browser(22,90,175,565);tables->callback(tableCB,this);g->add(tables);
-  entries=new Fl_Browser(207,90,430,565);entries->callback(entryCB,this);g->add(entries);
-  key=new Fl_Input(650,105,430,28,"Key");g->add(key);gxtText=new Fl_Text_Buffer();gxtEdit=new Fl_Text_Editor(650,155,430,420,"Text");gxtEdit->buffer(gxtText);g->add(gxtEdit);btn(g,950,590,130,"Apply",applyG);g->end();
-  auto*s=new Fl_Group(10,35,1100,670,"SCM Hex");btn(s,22,48,110,"Open SCM",openS);btn(s,140,48,110,"Save As",saveS);auto*note=new Fl_Box(265,48,760,30,"Raw binary hex editor. Opcode disassembly and recompilation are not included.");note->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);s->add(note);scmText=new Fl_Text_Buffer();scmEdit=new Fl_Text_Editor(22,90,1058,565);scmEdit->buffer(scmText);s->add(scmEdit);s->end();
-  auto*i=new Fl_Group(10,35,1100,670,"IMG Archive");btn(i,22,48,100,"Open IMG",openI);btn(i,128,48,110,"Rebuild As",saveI);btn(i,244,48,100,"Import",importI);btn(i,350,48,100,"Replace",replaceI);btn(i,456,48,100,"Rename",renameI);btn(i,562,48,100,"Delete",deleteI);btn(i,668,48,130,"Extract Selected",extractI);btn(i,804,48,100,"Extract All",extractAll);imgRows=new Fl_Browser(22,90,1058,565);i->add(imgRows);i->end();
+  tables=new Fl_Browser(22,90,175,565);tables->callback(tableCB,this);
+  entries=new Fl_Browser(207,90,430,565);entries->callback(entryCB,this);
+  key=new Fl_Input(650,105,430,28,"Key");gxtText=new Fl_Text_Buffer();gxtEdit=new Fl_Text_Editor(650,155,430,420,"Text");gxtEdit->buffer(gxtText);btn(g,950,590,130,"Apply",applyG);g->end();
+  auto*s=new Fl_Group(10,35,1100,670,"SCM Hex");btn(s,22,48,110,"Open SCM",openS);btn(s,140,48,110,"Save As",saveS);auto*note=new Fl_Box(265,48,760,30,"Raw binary hex editor. Opcode disassembly and recompilation are not included.");note->align(FL_ALIGN_LEFT|FL_ALIGN_INSIDE);scmText=new Fl_Text_Buffer();scmEdit=new Fl_Text_Editor(22,90,1058,565);scmEdit->buffer(scmText);s->end();
+  auto*i=new Fl_Group(10,35,1100,670,"IMG Archive");btn(i,22,48,100,"Open IMG",openI);btn(i,128,48,110,"Rebuild As",saveI);btn(i,244,48,100,"Import",importI);btn(i,350,48,100,"Replace",replaceI);btn(i,456,48,100,"Rename",renameI);btn(i,562,48,100,"Delete",deleteI);btn(i,668,48,130,"Extract Selected",extractI);btn(i,804,48,100,"Extract All",extractAll);imgRows=new Fl_Browser(22,90,1058,565);i->end();
   tabs->end();status=new Fl_Input(10,718,1100,28,"Status");status->readonly(1);status->value("Ready");win->end();win->resizable(win);win->show();
  }
  int run(){return Fl::run();}
