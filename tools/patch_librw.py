@@ -750,3 +750,36 @@ replace_once(
 )
 
 path.write_text(source, encoding="utf-8", newline="")
+
+path = Path("vendor/librw/src/rwobjects.h")
+source = path.read_text(encoding="utf-8")
+replace_once(
+"""\tstatic Atomic *streamReadClump(Stream *stream,
+\t\tFrameList_ *frameList, Geometry **geometryList);""",
+"""\tstatic Atomic *streamReadClump(Stream *stream,
+\t\tFrameList_ *frameList, Geometry **geometryList, int32 numGeometries);"""
+)
+path.write_text(source, encoding="utf-8", newline="")
+
+path = Path("vendor/librw/src/clump.cpp")
+source = path.read_text(encoding="utf-8")
+replace_once(
+"""Atomic::streamReadClump(Stream *stream,
+                        FrameList_ *frameList, Geometry **geometryList)""",
+"""Atomic::streamReadClump(Stream *stream,
+                        FrameList_ *frameList, Geometry **geometryList, int32 numGeometries)"""
+)
+replace_once(
+"""\tif(version >= 0x30400 &&
+\t   (geometryList == nil || buf[1] < 0 || buf[1] > 65535 ||
+\t    geometryList[buf[1]] == nil))""",
+"""\tif(version >= 0x30400 &&
+\t   (geometryList == nil || numGeometries <= 0 ||
+\t    buf[1] < 0 || buf[1] >= numGeometries ||
+\t    geometryList[buf[1]] == nil))"""
+)
+replace_once(
+"""Atomic::streamReadClump(stream, &frmlst, geometryList);""",
+"""Atomic::streamReadClump(stream, &frmlst, geometryList, numGeometries);"""
+)
+path.write_text(source, encoding="utf-8", newline="")
