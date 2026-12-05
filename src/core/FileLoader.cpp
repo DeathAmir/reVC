@@ -476,13 +476,19 @@ CFileLoader::LoadClumpFile(RwStream *stream, uint32 id)
 	RpClump *clump;
 	CClumpModelInfo *mi;
 
+	if(stream == nil)
+		return false;
 	if(!RwStreamFindChunk(stream, rwID_CLUMP, nil, nil))
 		return false;
 	clump = RpClumpStreamRead(stream);
 	if(clump == nil)
 		return false;
-	InitClump(clump);
 	mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
+	if(mi == nil){
+		RpClumpDestroy(clump);
+		return false;
+	}
+	InitClump(clump);
 	mi->SetClump(clump);
 	return true;
 }
@@ -490,13 +496,20 @@ CFileLoader::LoadClumpFile(RwStream *stream, uint32 id)
 bool
 CFileLoader::StartLoadClumpFile(RwStream *stream, uint32 id)
 {
-	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
-		printf("Start loading %s\n", CModelInfo::GetModelInfo(id)->GetModelName());
-		return RpClumpGtaStreamRead1(stream);
-	}else{
-		printf("FAILED\n");
+	if(stream == nil){
+		RpClumpGtaCancelStream();
 		return false;
 	}
+	if(!RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
+		RpClumpGtaCancelStream();
+		return false;
+	}
+	CBaseModelInfo *modelInfo = CModelInfo::GetModelInfo(id);
+	if(modelInfo == nil || !RpClumpGtaStreamRead1(stream)){
+		RpClumpGtaCancelStream();
+		return false;
+	}
+	return true;
 }
 
 bool
@@ -505,18 +518,24 @@ CFileLoader::FinishLoadClumpFile(RwStream *stream, uint32 id)
 	RpClump *clump;
 	CClumpModelInfo *mi;
 
-	printf("Finish loading %s\n", CModelInfo::GetModelInfo(id)->GetModelName());
-	clump = RpClumpGtaStreamRead2(stream);
-
-	if(clump){
-		InitClump(clump);
-		mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
-		mi->SetClump(clump);
-		return true;
-	}else{
-		printf("FAILED\n");
+	if(stream == nil){
+		RpClumpGtaCancelStream();
 		return false;
 	}
+	clump = RpClumpGtaStreamRead2(stream);
+	if(clump == nil){
+		RpClumpGtaCancelStream();
+		return false;
+	}
+	mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
+	if(mi == nil){
+		RpClumpDestroy(clump);
+		RpClumpGtaCancelStream();
+		return false;
+	}
+	InitClump(clump);
+	mi->SetClump(clump);
+	return true;
 }
 
 CSimpleModelInfo *gpRelatedModelInfo;
@@ -526,6 +545,8 @@ CFileLoader::LoadAtomicFile(RwStream *stream, uint32 id)
 {
 	RpClump *clump;
 
+	if(stream == nil)
+		return false;
 	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
 		clump = RpClumpStreamRead(stream);
 		if(clump == nil)
