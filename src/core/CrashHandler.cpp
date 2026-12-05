@@ -208,6 +208,8 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
         if (!thread)
         {
             error = GetLastError();
+            wsprintfW(accessLine, L"Dump worker creation failed: %s (error %lu)\\r\\n", dumpPath, error);
+            lstrcatW(accessDiagnostics, accessLine);
             CloseHandle(dumpFile);
             DeleteFileW(dumpPath);
             continue;
@@ -225,6 +227,8 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
         }
 
         error = context.error;
+        wsprintfW(accessLine, L"MiniDumpWriteDump failed: %s (error %lu)\\r\\n", dumpPath, error);
+        lstrcatW(accessDiagnostics, accessLine);
         DeleteFileW(dumpPath);
     }
 
