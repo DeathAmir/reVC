@@ -515,16 +515,35 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	CBaseModelInfo *mi;
 	bool success;
 
+	if(streamId < 0 || streamId >= NUMSTREAMINFO || buf == nil)
+		return false;
+
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
 
 	cdsize = ms_aInfoForModel[streamId].GetCdSize();
+	if(cdsize <= 0 || (uint64)cdsize * CDSTREAM_SECTOR_SIZE > 0xFFFFFFFFu){
+		RemoveModel(streamId);
+		ReRequestModel(streamId);
+		return false;
+	}
 	mem.start = (uint8*)buf;
-	mem.length = cdsize * CDSTREAM_SECTOR_SIZE;
+	mem.length = (uint32)cdsize * CDSTREAM_SECTOR_SIZE;
 	stream = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
+	if(stream == nil){
+		RemoveModel(streamId);
+		ReRequestModel(streamId);
+		return false;
+	}
 
 	if(streamId < STREAM_OFFSET_TXD){
 		// Model
 		mi = CModelInfo::GetModelInfo(streamId);
+		if(mi == nil){
+			RwStreamClose(stream, &mem);
+			RemoveModel(streamId);
+			ReRequestModel(streamId);
+			return false;
+		}
 
 		// Txd and anim have to be loaded
 		int animId = mi->GetAnimFileIndex();
@@ -688,6 +707,9 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 	CBaseModelInfo *mi;
 	bool success;
 
+	if(streamId < 0 || streamId >= NUMSTREAMINFO || buf == nil)
+		return false;
+
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
 
 	if(ms_aInfoForModel[streamId].m_loadState != STREAMSTATE_STARTED){
@@ -696,9 +718,24 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 		return false;
 	}
 
+	uint32 cdSize = ms_aInfoForModel[streamId].GetCdSize();
+	if(cdSize == 0 || (uint64)cdSize * CDSTREAM_SECTOR_SIZE > 0xFFFFFFFFu){
+		if(streamId < STREAM_OFFSET_TXD)
+			CModelInfo::GetModelInfo(streamId)->RemoveRef();
+		RemoveModel(streamId);
+		ReRequestModel(streamId);
+		return false;
+	}
 	mem.start = (uint8*)buf;
-	mem.length = ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE;
+	mem.length = cdSize * CDSTREAM_SECTOR_SIZE;
 	stream = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
+	if(stream == nil){
+		if(streamId < STREAM_OFFSET_TXD)
+			CModelInfo::GetModelInfo(streamId)->RemoveRef();
+		RemoveModel(streamId);
+		ReRequestModel(streamId);
+		return false;
+	}
 
 	if(streamId < STREAM_OFFSET_TXD){
 		// Model
