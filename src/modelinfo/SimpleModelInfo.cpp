@@ -76,11 +76,16 @@ CSimpleModelInfo::Init(void)
 void
 CSimpleModelInfo::SetAtomic(int n, RpAtomic *atomic)
 {
+	if(atomic == nil || n < 0 || n >= m_numAtomics ||
+	   n >= ARRAY_SIZE(m_atomics) || m_atomics[n] != nil)
+		return;
+	RpGeometry *geo = RpAtomicGetGeometry(atomic);
+	if(geo == nil)
+		return;
 	AddTexDictionaryRef();
 	m_atomics[n] = atomic;
 	if(GetAnimFileIndex() != -1)
 		CAnimManager::AddAnimBlockRef(GetAnimFileIndex());
-	RpGeometry *geo = RpAtomicGetGeometry(atomic);
 	if(m_ignoreLight)
 		RpGeometrySetFlags(geo, RpGeometryGetFlags(geo) & ~rpGEOMETRYLIGHT);
 	if(RpGeometryGetFlags(geo) & rpGEOMETRYNORMALS &&
@@ -127,6 +132,8 @@ CSimpleModelInfo::GetNearDistance(void)
 float
 CSimpleModelInfo::GetLargestLodDistance(void)
 {
+	if(m_numAtomics == 0)
+		return 0.0f;
 	float d;
 	if(m_firstDamaged == 0 || m_isDamaged)
 		d = m_lodDistances[m_numAtomics-1];
