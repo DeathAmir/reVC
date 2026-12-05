@@ -157,4 +157,4 @@ public:
  }
  int run(){return Fl::run();}
 };
-int main(){App app;return app.run();}
+int main(int argc,char** argv){(void)argc;(void)argv;App app;return app.run();}
