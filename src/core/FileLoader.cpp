@@ -431,6 +431,8 @@ CFileLoader::LoadModelFile(const char *filename)
 
 	debug("Loading model file %s\n", filename);
 	stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, filename);
+	if(stream == nil)
+		return;
 	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
 		clump = RpClumpStreamRead(stream);
 		if(clump){
@@ -453,6 +455,8 @@ CFileLoader::LoadClumpFile(const char *filename)
 
 	debug("Loading model file %s\n", filename);
 	stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, filename);
+	if(stream == nil)
+		return;
 	while(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
 		clump = RpClumpStreamRead(stream);
 		if(clump){
@@ -547,15 +551,19 @@ CFileLoader::LoadAtomicFile(RwStream *stream, uint32 id)
 
 	if(stream == nil)
 		return false;
-	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
-		clump = RpClumpStreamRead(stream);
-		if(clump == nil)
-			return false;
-		InitClump(clump);
-		gpRelatedModelInfo = (CSimpleModelInfo*)CModelInfo::GetModelInfo(id);
-		RpClumpForAllAtomics(clump, SetRelatedModelInfoCB, clump);
+	if(!RwStreamFindChunk(stream, rwID_CLUMP, nil, nil))
+		return false;
+	clump = RpClumpStreamRead(stream);
+	if(clump == nil)
+		return false;
+	InitClump(clump);
+	gpRelatedModelInfo = (CSimpleModelInfo*)CModelInfo::GetModelInfo(id);
+	if(gpRelatedModelInfo == nil){
 		RpClumpDestroy(clump);
+		return false;
 	}
+	RpClumpForAllAtomics(clump, SetRelatedModelInfoCB, clump);
+	RpClumpDestroy(clump);
 	return true;
 }
 
@@ -585,6 +593,8 @@ CFileLoader::LoadAtomicFile2Return(const char *filename)
 	clump = nil;
 	debug("Loading model file %s\n", filename);
 	stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, filename);
+	if(stream == nil)
+		return nil;
 	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil))
 		clump = RpClumpStreamRead(stream);
 	if(clump)
