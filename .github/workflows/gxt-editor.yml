@@ -44,7 +44,7 @@ jobs:
         run: .\vcpkg\vcpkg.exe install fltk:${{ matrix.triplet }} --disable-metrics
       - name: Configure
         shell: pwsh
-        run: cmake -S tools/GxtEditor -B build/GxtEditor -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$pwd/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DVCPKG_HOST_TRIPLET=x64-windows
+        run: cmake -S tools/GxtEditor -B build/GxtEditor -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$pwd/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DVCPKG_HOST_TRIPLET=x64-windows -DVCPKG_MANIFEST_MODE=OFF
       - name: Build
         run: cmake --build build/GxtEditor --config Release --parallel 4
       - name: Verify executable
