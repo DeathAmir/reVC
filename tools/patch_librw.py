@@ -51,6 +51,60 @@ replace_once(
 )
 
 replace_once(
+"""	if(version < 0x34000)
+		stream->read32(&surfProps, 12);""",
+"""	if(version < 0x34000 && stream->read32(&surfProps, 12) != 12)
+		goto fail;"""
+)
+
+replace_once(
+"""		if(geo->flags & PRELIT)
+			stream->read8(geo->colors, 4*geo->numVertices);
+		for(int32 i = 0; i < geo->numTexCoordSets; i++)
+			stream->read32(geo->texCoords[i],
+				    2*geo->numVertices*4);
+		for(int32 i = 0; i < geo->numTriangles; i++){
+			uint32 tribuf[2];
+			stream->read32(tribuf, 8);""",
+"""		if((geo->flags & PRELIT) &&
+		   stream->read8(geo->colors, 4*geo->numVertices) != 4*geo->numVertices)
+			goto fail;
+		for(int32 i = 0; i < geo->numTexCoordSets; i++)
+			if(stream->read32(geo->texCoords[i],
+			                  2*geo->numVertices*4) != 2*geo->numVertices*4)
+				goto fail;
+		for(int32 i = 0; i < geo->numTriangles; i++){
+			uint32 tribuf[2];
+			if(stream->read32(tribuf, 8) != 8)
+				goto fail;"""
+)
+
+replace_once(
+"""		stream->read32(&m->boundingSphere, 4*4);
+		int32 hasVertices = stream->readI32();
+		int32 hasNormals = stream->readI32();
+		if(hasVertices)
+			stream->read32(m->vertices, 3*geo->numVertices*4);
+		if(hasNormals)
+			stream->read32(m->normals, 3*geo->numVertices*4);""",
+"""		if(stream->read32(&m->boundingSphere, 4*4) != 4*4)
+			goto fail;
+		int32 hasVertices = stream->readI32();
+		int32 hasNormals = stream->readI32();
+		if((hasVertices != 0 && hasVertices != 1) ||
+		   (hasNormals != 0 && hasNormals != 1) ||
+		   (hasVertices && m->vertices == nil) ||
+		   (hasNormals && m->normals == nil))
+			goto fail;
+		if(hasVertices &&
+		   stream->read32(m->vertices, 3*geo->numVertices*4) != 3*geo->numVertices*4)
+			goto fail;
+		if(hasNormals &&
+		   stream->read32(m->normals, 3*geo->numVertices*4) != 3*geo->numVertices*4)
+			goto fail;"""
+)
+
+replace_once(
 """	if(n == 0)
 		return;
 	n += this->numMorphTargets;""",
