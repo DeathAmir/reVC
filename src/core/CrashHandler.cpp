@@ -420,8 +420,68 @@ void InstallCrashHandler(void)
     std::set_terminate(ReVCTerminateHandler);
     WriteStartupLog(gVectoredHandler != NULL);
 }
+
+void ReVCLogDiagnostic(const char *category, const char *file, const char *function, int line, const char *details)
+{
+    wchar_t root[MAX_PATH];
+    wchar_t directory[MAX_PATH];
+    wchar_t path[MAX_PATH];
+    DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", root, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH)
+    {
+        length = GetTempPathW(MAX_PATH, root);
+        if (length == 0 || length >= MAX_PATH)
+        {
+            OutputDebugStringA(details ? details : "reVC diagnostic");
+            return;
+        }
+        size_t rootLength = wcslen(root);
+        if (rootLength && root[rootLength - 1] == L'\\\\')
+            root[rootLength - 1] = 0;
+    }
+
+    wsprintfW(directory, L"%s\\\\reVC\\\\CrashDumps", root);
+    if (!EnsureDirectories(directory))
+    {
+        OutputDebugStringA(details ? details : "reVC diagnostic");
+        return;
+    }
+    wsprintfW(path, L"%s\\\\reVC_diagnostics.log", directory);
+
+    HANDLE output = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (output == INVALID_HANDLE_VALUE)
+    {
+        OutputDebugStringA(details ? details : "reVC diagnostic");
+        return;
+    }
+
+    SYSTEMTIME time;
+    GetLocalTime(&time);
+    char message[2048];
+    int count = sprintf_s(
+        message,
+        sizeof(message),
+        "[%04u-%02u-%02u %02u:%02u:%02u] [%s] %s:%d %s: %s\\r\\n",
+        time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond,
+        category ? category : "runtime",
+        file ? file : "unknown",
+        line,
+        function ? function : "unknown",
+        details ? details : "no details"
+    );
+    if (count > 0)
+    {
+        DWORD written = 0;
+        WriteFile(output, message, (DWORD)count, &written, NULL);
+    }
+    CloseHandle(output);
+}
 #else
 void InstallCrashHandler(void)
+{
+}
+
+void ReVCLogDiagnostic(const char *, const char *, const char *, int, const char *)
 {
 }
 #endif
