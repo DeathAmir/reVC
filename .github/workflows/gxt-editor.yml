@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: gxt-editor-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Windows ${{ matrix.arch }} static EXE
@@ -39,6 +43,13 @@ jobs:
       - name: Bootstrap vcpkg
         shell: pwsh
         run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+      - name: Cache static dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            vcpkg/installed
+            vcpkg/downloads
+          key: ${{ runner.os }}-gxt-fltk-${{ matrix.triplet }}-${{ hashFiles('tools/GxtEditor/vcpkg.json') }}
       - name: Install static FLTK
         shell: pwsh
         run: .\vcpkg\vcpkg.exe install fltk:${{ matrix.triplet }} --disable-metrics
