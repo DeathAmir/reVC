@@ -53,7 +53,7 @@ public:
 	bool IsClump(void) { return m_type == MITYPE_CLUMP || m_type == MITYPE_PED || m_type == MITYPE_VEHICLE;	}
 	char *GetModelName(void) { return m_name; }
 	void SetModelName(const char *name) {
-		if(name == nil){
+		if(!name){
 			m_name[0] = '\0';
 			return;
 		}
