@@ -1,5 +1,4 @@
 name: GXT Editor Native
-
 on:
   push:
     branches: [miami]
@@ -11,17 +10,14 @@ on:
       - "tools/GxtEditor/**"
       - ".github/workflows/gxt-editor.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: gxt-editor-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   build:
-    name: Windows ${{ matrix.arch }} static EXE
+    name: Windows ${{ matrix.arch }} native EXE
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -29,33 +25,12 @@ jobs:
         include:
           - arch: x64
             cmake_arch: x64
-            triplet: x64-windows-static
           - arch: x86
             cmake_arch: Win32
-            triplet: x86-windows-static
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout vcpkg
-        uses: actions/checkout@v4
-        with:
-          repository: microsoft/vcpkg
-          path: vcpkg
-      - name: Bootstrap vcpkg
-        shell: pwsh
-        run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
-      - name: Cache static dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            vcpkg/installed
-            vcpkg/downloads
-          key: ${{ runner.os }}-gxt-fltk-${{ matrix.triplet }}-${{ hashFiles('tools/GxtEditor/vcpkg.json') }}
-      - name: Install static FLTK
-        shell: pwsh
-        run: .\vcpkg\vcpkg.exe install fltk:${{ matrix.triplet }} --disable-metrics
       - name: Configure
-        shell: pwsh
-        run: cmake -S tools/GxtEditor -B build/GxtEditor -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$pwd/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DVCPKG_HOST_TRIPLET=x64-windows -DVCPKG_MANIFEST_MODE=OFF
+        run: cmake -S tools/GxtEditor -B build/GxtEditor -A ${{ matrix.cmake_arch }}
       - name: Build
         run: cmake --build build/GxtEditor --config Release --parallel 4
       - name: Verify executable
@@ -65,7 +40,6 @@ jobs:
           if (!(Test-Path $exe)) { throw "GxtEditor.exe was not produced" }
           $item = Get-Item $exe
           "GxtEditor.exe size: $($item.Length) bytes"
-          if ($item.Length -gt 12582912) { Write-Warning "Executable is larger than 12 MiB." }
       - name: Upload single EXE
         uses: actions/upload-artifact@v4
         with:
