@@ -875,6 +875,8 @@ Geometry::allocateData(void)
 """void
 Geometry::allocateData(void)
 {
+	if(this->triangles != nil)
+		return;
 	if(this->numVertices < 0 || this->numVertices > 65535 ||
 	   this->numTriangles < 0 || this->numTriangles > 65535 ||
 	   this->numTexCoordSets < 0 || this->numTexCoordSets > 8 ||
