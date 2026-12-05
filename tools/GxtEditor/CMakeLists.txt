@@ -15,14 +15,14 @@ if(NOT imgui_POPULATED)
   FetchContent_Populate(imgui)
 endif()
 add_library(imgui_backend STATIC
-  \${imgui_SOURCE_DIR}/imgui.cpp
-  \${imgui_SOURCE_DIR}/imgui_draw.cpp
-  \${imgui_SOURCE_DIR}/imgui_tables.cpp
-  \${imgui_SOURCE_DIR}/imgui_widgets.cpp
-  \${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
-  \${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+  ${imgui_SOURCE_DIR}/imgui.cpp
+  ${imgui_SOURCE_DIR}/imgui_draw.cpp
+  ${imgui_SOURCE_DIR}/imgui_tables.cpp
+  ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
 )
-target_include_directories(imgui_backend PUBLIC \${imgui_SOURCE_DIR})
+target_include_directories(imgui_backend PUBLIC ${imgui_SOURCE_DIR})
 target_compile_definitions(imgui_backend PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 add_executable(GxtEditor WIN32 src/main.cpp)
 target_compile_definitions(GxtEditor PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
