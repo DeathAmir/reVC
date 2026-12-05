@@ -1,4 +1,5 @@
 #include "common.h"
+#include "CrashHandler.h"
 #include <time.h>
 #include "rpmatfx.h"
 #include "rphanim.h"
@@ -2399,6 +2400,8 @@ void PlayIntroMPEGs()
 int
 main(int argc, char *argv[])
 {
+    InstallCrashHandler();
+
 #ifdef __MWERKS__
 	mwInit(); // metrowerks initialisation
 #endif
