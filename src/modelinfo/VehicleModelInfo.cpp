@@ -1,4 +1,5 @@
 #include "common.h"
+#include "CrashHandler.h"
 #include <rpmatfx.h>
 
 #include "RwHelper.h"
@@ -1003,8 +1004,10 @@ CVehicleModelInfo::LoadVehicleColours(void)
 		ms_vehicleColourTable[i].blue = 0;
 		ms_vehicleColourTable[i].alpha = 0xFF;
 	}
-	if(fd < 0)
+	if(fd < 0){
+		ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, "Unable to open DATA\\CARCOLS.DAT; default vehicle colours retained");
 		return;
+	}
 
 	section = NONE;
 	numCols = 0;
@@ -1033,12 +1036,18 @@ CVehicleModelInfo::LoadVehicleColours(void)
 		}
 
 		if(section == COLOURS){
-			if(numCols >= 256)
+			if(numCols >= 256){
+				ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, "More than 256 vehicle colours; excess entries ignored");
 				continue;
-			if(sscanf(&line[start], "%d %d %d", &r, &g, &b) != 3)
+			}
+			if(sscanf(&line[start], "%d %d %d", &r, &g, &b) != 3){
+				ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, &line[start]);
 				continue;
-			if(r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
+			}
+			if(r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255){
+				ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, "Colour component outside 0..255");
 				continue;
+			}
 			ms_vehicleColourTable[numCols].red = r;
 			ms_vehicleColourTable[numCols].green = g;
 			ms_vehicleColourTable[numCols].blue = b;
@@ -1058,11 +1067,17 @@ CVehicleModelInfo::LoadVehicleColours(void)
 				&colors[10], &colors[11],
 				&colors[12], &colors[13],
 				&colors[14], &colors[15]);
-			if(n < 3 || n > 17 || ((n - 1) & 1))
+			if(n < 3 || n > 17 || ((n - 1) & 1)){
+				ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, &line[start]);
 				continue;
+			}
 			CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(name, nil);
-			if(baseInfo == nil || baseInfo->GetModelType() != MITYPE_VEHICLE)
+			if(baseInfo == nil || baseInfo->GetModelType() != MITYPE_VEHICLE){
+				char detail[256];
+				sprintf(detail, "Unknown or non-vehicle model entry: %s", name);
+				ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, detail);
 				continue;
+			}
 			CVehicleModelInfo *mi = (CVehicleModelInfo*)baseInfo;
 			int numColours = (n - 1) / 2;
 			bool valid = true;
@@ -1070,8 +1085,12 @@ CVehicleModelInfo::LoadVehicleColours(void)
 				if(colors[i*2] < 0 || colors[i*2] > 255 ||
 				   colors[i*2 + 1] < 0 || colors[i*2 + 1] > 255)
 					valid = false;
-			if(!valid)
+			if(!valid){
+				char detail[256];
+				sprintf(detail, "Invalid colour index in vehicle entry: %s", name);
+				ReVCLogDiagnostic("asset", "CARCOLS.DAT", "CVehicleModelInfo::LoadVehicleColours", __LINE__, detail);
 				continue;
+			}
 			mi->m_numColours = numColours;
 			for(i = 0; i < numColours; i++){
 				mi->m_colours1[i] = colors[i*2];
