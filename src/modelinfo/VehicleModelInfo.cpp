@@ -1009,15 +1009,15 @@ CVehicleModelInfo::LoadVehicleColours(void)
 	section = NONE;
 	numCols = 0;
 	while(CFileMgr::ReadLine(fd, line, sizeof(line))){
-		line[sizeof(line)-1] = '\\0';
+		line[sizeof(line)-1] = '\0';
 		for(start = 0; start < (int)sizeof(line)-1 && line[start] <= ' '; start++)
 			;
-		for(end = start; end < (int)sizeof(line)-1 && line[end] != '\\0' && line[end] != '\\n'; end++)
+		for(end = start; end < (int)sizeof(line)-1 && line[end] != '\0' && line[end] != '\n'; end++)
 			if(line[end] == ',' || line[end] == '\\r')
 				line[end] = ' ';
-		line[end] = '\\0';
+		line[end] = '\0';
 
-		if(line[start] == '#' || line[start] == '\\0')
+		if(line[start] == '#' || line[start] == '\0')
 			continue;
 
 		if(section == NONE){
