@@ -406,7 +406,8 @@ GetNameAndLOD(const char *nodename, char *name, int *n)
 RpAtomic*
 CFileLoader::FindRelatedModelInfoCB(RpAtomic *atomic, void *data)
 {
-	if(atomic == nil || data == nil || RpAtomicGetFrame(atomic) == nil)
+	if(atomic == nil || data == nil || RpAtomicGetFrame(atomic) == nil ||
+	   RpAtomicGetGeometry(atomic) == nil)
 		return atomic;
 	char *nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
 	char name[24];
@@ -595,7 +596,7 @@ RpAtomic*
 CFileLoader::SetRelatedModelInfoCB(RpAtomic *atomic, void *data)
 {
 	if(atomic == nil || data == nil || gpRelatedModelInfo == nil ||
-	   RpAtomicGetFrame(atomic) == nil)
+	   RpAtomicGetFrame(atomic) == nil || RpAtomicGetGeometry(atomic) == nil)
 		return atomic;
 	char *nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
 	char name[24];
@@ -1519,11 +1520,8 @@ CFileLoader::ReloadObject(const char *line)
 	}
 
 	mi = (CSimpleModelInfo*) CModelInfo::GetModelInfo(id);
-	if (
-#ifdef FIX_BUGS
-		mi &&
-#endif
-	    mi->GetModelType() == MITYPE_SIMPLE && !strcmp(mi->GetModelName(), model) && mi->m_numAtomics == numObjs) {
+	if(mi && mi->GetModelType() == MITYPE_SIMPLE &&
+	   !strcmp(mi->GetModelName(), model) && mi->m_numAtomics == numObjs) {
 		mi->SetLodDistances(dist);
 		SetModelInfoFlags(mi, flags);
 	} else {
