@@ -149,7 +149,7 @@ internal sealed class EditorForm : Form
         scmGrid.CellValidating += (_, e) =>
         {
             if (e.ColumnIndex == 0 || string.IsNullOrWhiteSpace(Convert.ToString(e.FormattedValue))) return;
-            if (!byte.TryParse(Convert.ToString(e.FormattedValue), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+            if (!TryParseHexByte(Convert.ToString(e.FormattedValue), out byte parsed))
             { e.Cancel = true; MessageBox.Show(this, "Enter a hexadecimal byte from 00 to FF."); }
         };
         scmGrid.CellEndEdit += ScmCellChanged;
@@ -319,7 +319,7 @@ internal sealed class EditorForm : Form
         var row = scmGrid.Rows[e.RowIndex];
         if (!int.TryParse(Convert.ToString(row.Cells[0].Value), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int offset)) return;
         int pos = offset + e.ColumnIndex - 1;
-        if (pos >= 0 && pos < scm.Length && byte.TryParse(Convert.ToString(row.Cells[e.ColumnIndex].Value), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte value))
+        if (pos >= 0 && pos < scm.Length && TryParseHexByte(Convert.ToString(row.Cells[e.ColumnIndex].Value), out byte value))
         {
             scm[pos] = value;
             RefreshScm();
@@ -334,7 +334,7 @@ internal sealed class EditorForm : Form
         var values = new List<byte>();
         foreach (var part in query.Split(new[] { ' ', ',', '-', '\t' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!byte.TryParse(part, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte b)) { MessageBox.Show(this, "Invalid hexadecimal sequence."); return; }
+            if (!TryParseHexByte(part, out byte b)) { MessageBox.Show(this, "Invalid hexadecimal sequence."); return; }
             values.Add(b);
         }
         if (values.Count == 0) return;
@@ -497,6 +497,15 @@ internal sealed class EditorForm : Form
         if (string.IsNullOrEmpty(name) || name.Length > IMGEntry.MaxNameLength || imgItems.Any(x => !x.Deleted && x != item && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
         { MessageBox.Show(this, "Invalid or duplicate IMG entry name."); RefreshImg(); return; }
         item.Name = name;
+    }
+
+    static bool TryParseHexByte(string value, out byte result)
+    {
+        result = 0;
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (!int.TryParse(value.Trim(), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int parsed) || parsed < 0 || parsed > 255) return false;
+        result = (byte)parsed;
+        return true;
     }
 
     static string Ask(string title, string label, string initial = "")
