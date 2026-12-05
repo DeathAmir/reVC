@@ -31,7 +31,7 @@ GeometryListStreamRead1(RwStream *stream, rpGeometryList *geomlist)
 	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version))
 		return nil;
 	assert(size == 4);
-	if(RwStreamRead(stream, &numGeoms, 4) != 4)
+	if(RwStreamRead(stream, &numGeoms, 4) != 4 || numGeoms < 0 || numGeoms > 65536)
 		return nil;
 
 	numberGeometrys = numGeoms/2;
@@ -77,14 +77,14 @@ GeometryListDeinitialize(rpGeometryList *geomlist)
 {
 	int i;
 
-	for(i = 0; i < geomlist->numGeoms; i++)
-		if(geomlist->geometries[i])
-			RpGeometryDestroy(geomlist->geometries[i]);
-
-	if(geomlist->numGeoms){
+	if(geomlist->geometries){
+		for(i = 0; i < geomlist->numGeoms; i++)
+			if(geomlist->geometries[i])
+				RpGeometryDestroy(geomlist->geometries[i]);
 		RwFree(geomlist->geometries);
-		geomlist->numGeoms = 0;
 	}
+	geomlist->geometries = nil;
+	geomlist->numGeoms = 0;
 }
 
 RpAtomic*
@@ -108,12 +108,18 @@ ClumpAtomicStreamRead(RwStream *stream, rwFrameList *frmList, rpGeometryList *ge
 	RpAtomicSetFlags(atomic, a.flags);
 
 	if(frmList->numFrames){
-		assert(a.frameIndex < frmList->numFrames);
+		if(a.frameIndex < 0 || a.frameIndex >= frmList->numFrames){
+			RpAtomicDestroy(atomic);
+			return nil;
+		}
 		RpAtomicSetFrame(atomic, frmList->frames[a.frameIndex]);
 	}
 
 	if(geomList->numGeoms){
-		assert(a.geomIndex < geomList->numGeoms);
+		if(a.geomIndex < 0 || a.geomIndex >= geomList->numGeoms){
+			RpAtomicDestroy(atomic);
+			return nil;
+		}
 		RpAtomicSetGeometry(atomic, geomList->geometries[a.geomIndex], 0);
 	}else{
 		RpGeometry *geom;
@@ -159,7 +165,10 @@ RpClumpGtaStreamRead1(RwStream *stream)
 		rwFrameListDeinitialize(&gFrameList);
 		return false;
 	}
+	gGeomList.geometries = nil;
+	gGeomList.numGeoms = 0;
 	if(GeometryListStreamRead1(stream, &gGeomList) == nil){
+		GeometryListDeinitialize(&gGeomList);
 		rwFrameListDeinitialize(&gFrameList);
 		return false;
 	}
