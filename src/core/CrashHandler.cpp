@@ -119,12 +119,15 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
     wchar_t localAppData[MAX_PATH];
     wchar_t temporaryPath[MAX_PATH];
     wchar_t logMessage[4096];
+    wchar_t accessDiagnostics[2048];
+    wchar_t accessLine[512];
     wchar_t dumpPath[MAX_PATH];
     SYSTEMTIME time;
     DWORD error = ERROR_SUCCESS;
     BOOL dumpWritten = FALSE;
     DWORD count = 0;
 
+    accessDiagnostics[0] = 0;
     GetLocalTime(&time);
     directories[0][0] = 0;
     directories[1][0] = 0;
@@ -167,6 +170,8 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
         if (!EnsureDirectories(directories[i]))
         {
             error = GetLastError();
+            wsprintfW(accessLine, L"Directory access failed: %s (error %lu)\r\n", directories[i], error);
+            lstrcatW(accessDiagnostics, accessLine);
             continue;
         }
 
@@ -187,6 +192,8 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
         if (dumpFile == INVALID_HANDLE_VALUE)
         {
             error = GetLastError();
+            wsprintfW(accessLine, L"Dump file access failed: %s (error %lu)\r\n", dumpPath, error);
+            lstrcatW(accessDiagnostics, accessLine);
             continue;
         }
 
@@ -223,7 +230,7 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
 
     wsprintfW(
         logMessage,
-        L"reVC crash report\r\nReason: %s\r\nProcess ID: %lu\r\nThread ID: %lu\r\nException code: 0x%08lX\r\nException address: 0x%p\r\nDump created: %s\r\nDump path: %s\r\nLast error: %lu\r\nTimestamp: %04u-%02u-%02u %02u:%02u:%02u\r\n\r\n",
+        L"reVC crash report\r\nReason: %s\r\nProcess ID: %lu\r\nThread ID: %lu\r\nException code: 0x%08lX\r\nException address: 0x%p\r\nDump created: %s\r\nDump path: %s\r\nLast error: %lu\r\nAccess diagnostics:\r\n%s\r\nTimestamp: %04u-%02u-%02u %02u:%02u:%02u\r\n\r\n",
         reason ? reason : L"Unhandled exception",
         GetCurrentProcessId(),
         GetCurrentThreadId(),
@@ -232,6 +239,7 @@ static void WriteCrashArtifacts(EXCEPTION_POINTERS *exceptionPointers, const wch
         dumpWritten ? L"yes" : L"no",
         dumpWritten ? dumpPath : L"unavailable",
         error,
+        accessDiagnostics,
         time.wYear,
         time.wMonth,
         time.wDay,
