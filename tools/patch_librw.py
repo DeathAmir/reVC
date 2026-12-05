@@ -80,43 +80,6 @@ replace_once(
 )
 
 replace_once(
-"""		if(stream->read32(&m->boundingSphere, 4*4) != 4*4)
-			goto fail;
-		int32 hasVertices = stream->readI32();
-		int32 hasNormals = stream->readI32();
-		if((hasVertices != 0 && hasVertices != 1) ||
-		   (hasNormals != 0 && hasNormals != 1) ||
-		   (hasVertices && m->vertices == nil) ||
-		   (hasNormals && m->normals == nil))
-			goto fail;
-		if(hasVertices &&
-		   stream->read32(m->vertices, 3*geo->numVertices*4) != 3*geo->numVertices*4)
-			goto fail;
-		if(hasNormals &&
-		   stream->read32(m->normals, 3*geo->numVertices*4) != 3*geo->numVertices*4)
-			goto fail;
-		if(!hasVertices)
-			m->vertices = nil;
-		if(!hasNormals)
-			m->normals = nil;""",
-"""		if(stream->read32(&m->boundingSphere, 4*4) != 4*4)
-			goto fail;
-		int32 hasVertices = stream->readI32();
-		int32 hasNormals = stream->readI32();
-		if((hasVertices != 0 && hasVertices != 1) ||
-		   (hasNormals != 0 && hasNormals != 1) ||
-		   (hasVertices && m->vertices == nil) ||
-		   (hasNormals && m->normals == nil))
-			goto fail;
-		if(hasVertices &&
-		   stream->read32(m->vertices, 3*geo->numVertices*4) != 3*geo->numVertices*4)
-			goto fail;
-		if(hasNormals &&
-		   stream->read32(m->normals, 3*geo->numVertices*4) != 3*geo->numVertices*4)
-			goto fail;"""
-)
-
-replace_once(
 """	if(n == 0)
 		return;
 	n += this->numMorphTargets;""",
