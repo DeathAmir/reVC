@@ -1,13 +1,19 @@
 cmake_minimum_required(VERSION 3.21)
 project(GxtEditor VERSION 4.0.0 LANGUAGES CXX)
 include(FetchContent)
+if(POLICY CMP0169)
+  cmake_policy(SET CMP0169 OLD)
+endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(FETCHCONTENT_QUIET ON)
 FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9b.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_MakeAvailable(imgui)
+FetchContent_GetProperties(imgui)
+if(NOT imgui_POPULATED)
+  FetchContent_Populate(imgui)
+endif()
 add_library(imgui_backend STATIC
   \${imgui_SOURCE_DIR}/imgui.cpp
   \${imgui_SOURCE_DIR}/imgui_draw.cpp
