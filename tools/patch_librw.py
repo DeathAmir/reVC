@@ -7,7 +7,8 @@ def replace_once(old, new):
     global source
     count = source.count(old)
     if count != 1:
-        raise SystemExit(f"Expected one matching source block, found {count}")
+        preview = old[:180].replace("\\n", " ")
+        raise SystemExit(f"Expected one matching source block in {path}, found {count}: {preview!r}")
     source = source.replace(old, new, 1)
 
 replace_once(
