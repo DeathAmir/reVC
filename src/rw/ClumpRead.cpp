@@ -1,7 +1,5 @@
 #include "common.h"
 
-void RpClumpGtaCancelStream(void);
-
 struct rpGeometryList
 {
 	RpGeometry **geometries;
@@ -21,7 +19,6 @@ static int32 streamPosition;
 static rpGeometryList gGeomList;
 static rwFrameList gFrameList;
 static RpClumpChunkInfo gClumpInfo;
-static bool gClumpReadActive;
 
 rpGeometryList*
 GeometryListStreamRead1(RwStream *stream, rpGeometryList *geomlist)
@@ -30,13 +27,10 @@ GeometryListStreamRead1(RwStream *stream, rpGeometryList *geomlist)
 	RwUInt32 size, version;
 	RwInt32 numGeoms;
 
-	if(stream == nil || geomlist == nil)
-		return nil;
 	numberGeometrys = 0;
-	geomlist->geometries = nil;
-	geomlist->numGeoms = 0;
-	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version) || size != 4)
+	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version))
 		return nil;
+	assert(size == 4);
 	if(RwStreamRead(stream, &numGeoms, 4) != 4 || numGeoms < 0 || numGeoms > 65536)
 		return nil;
 
@@ -67,10 +61,6 @@ GeometryListStreamRead2(RwStream *stream, rpGeometryList *geomlist)
 	int i;
 	RwUInt32 version;
 
-	if(stream == nil || geomlist == nil || geomlist->numGeoms < 0 ||
-	   numberGeometrys < 0 || numberGeometrys > geomlist->numGeoms ||
-	   (geomlist->numGeoms && geomlist->geometries == nil))
-		return nil;
 	for(i = numberGeometrys; i < geomlist->numGeoms; i++){
 		if(!RwStreamFindChunk(stream, rwID_GEOMETRY, nil, &version))
 			return nil;
@@ -87,8 +77,6 @@ GeometryListDeinitialize(rpGeometryList *geomlist)
 {
 	int i;
 
-	if(geomlist == nil)
-		return;
 	if(geomlist->geometries){
 		for(i = 0; i < geomlist->numGeoms; i++)
 			if(geomlist->geometries[i])
@@ -103,16 +91,13 @@ RpAtomic*
 ClumpAtomicStreamRead(RwStream *stream, rwFrameList *frmList, rpGeometryList *geomList)
 {
 	RwUInt32 size, version;
-	rpAtomicBinary a = {};
+	rpAtomicBinary a;
 	RpAtomic *atomic;
 
-	if(stream == nil || frmList == nil || geomList == nil ||
-	   frmList->numFrames <= 0 || frmList->frames == nil)
-		return nil;
 	numberGeometrys = 0;
-	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version) ||
-	   size < sizeof(RwInt32) * 3 || size > sizeof(rpAtomicBinary))
+	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version))
 		return nil;
+	assert(size <= sizeof(rpAtomicBinary));
 	if(RwStreamRead(stream, &a, size) != size)
 		return nil;
 
@@ -123,7 +108,7 @@ ClumpAtomicStreamRead(RwStream *stream, rwFrameList *frmList, rpGeometryList *ge
 	RpAtomicSetFlags(atomic, a.flags);
 
 	if(frmList->numFrames){
-		if(a.frameIndex < 0 || a.frameIndex >= frmList->numFrames || frmList->frames[a.frameIndex] == nil){
+		if(a.frameIndex < 0 || a.frameIndex >= frmList->numFrames){
 			RpAtomicDestroy(atomic);
 			return nil;
 		}
@@ -131,8 +116,7 @@ ClumpAtomicStreamRead(RwStream *stream, rwFrameList *frmList, rpGeometryList *ge
 	}
 
 	if(geomList->numGeoms){
-		if(geomList->geometries == nil || a.geomIndex < 0 || a.geomIndex >= geomList->numGeoms ||
-		   geomList->geometries[a.geomIndex] == nil){
+		if(a.geomIndex < 0 || a.geomIndex >= geomList->numGeoms){
 			RpAtomicDestroy(atomic);
 			return nil;
 		}
@@ -160,59 +144,35 @@ RpClumpGtaStreamRead1(RwStream *stream)
 {
 	RwUInt32 size, version;
 
-	if(stream == nil)
-		return false;
-	if(gClumpReadActive)
-		RpClumpGtaCancelStream();
-	memset(&gClumpInfo, 0, sizeof(gClumpInfo));
-	gFrameList.frames = nil;
-	gFrameList.numFrames = 0;
-	gGeomList.geometries = nil;
-	gGeomList.numGeoms = 0;
-	numberGeometrys = 0;
-	streamPosition = 0;
 	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version))
 		return false;
 	if(version >= 0x33000){
-		if(size != 12 || RwStreamRead(stream, &gClumpInfo, 12) != 12)
+		assert(size == 12);
+		if(RwStreamRead(stream, &gClumpInfo, 12) != 12)
 			return false;
 	}else{
-		if(size != 4 || RwStreamRead(stream, &gClumpInfo, 4) != 4)
+		assert(size == 4);
+		if(RwStreamRead(stream, &gClumpInfo, 4) != 4)
 			return false;
 	}
-	if(gClumpInfo.numAtomics < 0 || gClumpInfo.numAtomics > 4096)
-		return false;
 
 	if(!RwStreamFindChunk(stream, rwID_FRAMELIST, nil, &version))
 		return false;
-	if(rwFrameListStreamRead(stream, &gFrameList) == nil ||
-	   gFrameList.numFrames <= 0 || gFrameList.numFrames > 4096 ||
-	   gFrameList.frames == nil){
-		rwFrameListDeinitialize(&gFrameList);
-		gFrameList.frames = nil;
-		gFrameList.numFrames = 0;
+	if(rwFrameListStreamRead(stream, &gFrameList) == nil)
 		return false;
-	}
 
 	if(!RwStreamFindChunk(stream, rwID_GEOMETRYLIST, nil, &version)){
 		rwFrameListDeinitialize(&gFrameList);
-		gFrameList.frames = nil;
-		gFrameList.numFrames = 0;
 		return false;
 	}
+	gGeomList.geometries = nil;
+	gGeomList.numGeoms = 0;
 	if(GeometryListStreamRead1(stream, &gGeomList) == nil){
 		GeometryListDeinitialize(&gGeomList);
 		rwFrameListDeinitialize(&gFrameList);
-		gFrameList.frames = nil;
-		gFrameList.numFrames = 0;
 		return false;
 	}
 	streamPosition = STREAMPOS(stream);
-	if(streamPosition < 0){
-		RpClumpGtaCancelStream();
-		return false;
-	}
-	gClumpReadActive = true;
 	return true;
 }
 
@@ -224,46 +184,33 @@ RpClumpGtaStreamRead2(RwStream *stream)
 	RpAtomic *atomic;
 	RpClump *clump;
 
-	if(stream == nil || !gClumpReadActive){
-		RpClumpGtaCancelStream();
-		return nil;
-	}
-	if(streamPosition < 0 || (uint32)STREAMPOS(stream) > (uint32)streamPosition){
-		RpClumpGtaCancelStream();
-		return nil;
-	}
-
 	clump = RpClumpCreate();
-	if(clump == nil){
-		RpClumpGtaCancelStream();
+	if(clump == nil)
 		return nil;
-	}
 
 	RwStreamSkip(stream, streamPosition - STREAMPOS(stream));
 
 	if(GeometryListStreamRead2(stream, &gGeomList) == nil){
-		RpClumpGtaCancelStream();
+		GeometryListDeinitialize(&gGeomList);
+		rwFrameListDeinitialize(&gFrameList);
 		RpClumpDestroy(clump);
 		return nil;
 	}
 
-	if(gFrameList.numFrames <= 0 || gFrameList.frames == nil || gFrameList.frames[0] == nil){
-		RpClumpGtaCancelStream();
-		RpClumpDestroy(clump);
-		return nil;
-	}
 	RpClumpSetFrame(clump, gFrameList.frames[0]);
 
 	for(i = 0; i < gClumpInfo.numAtomics; i++){
 		if(!RwStreamFindChunk(stream, rwID_ATOMIC, nil, &version)){
-			RpClumpGtaCancelStream();
+			GeometryListDeinitialize(&gGeomList);
+			rwFrameListDeinitialize(&gFrameList);
 			RpClumpDestroy(clump);
 			return nil;
 		}
 
 		atomic = ClumpAtomicStreamRead(stream, &gFrameList, &gGeomList);
 		if(atomic == nil){
-			RpClumpGtaCancelStream();
+			GeometryListDeinitialize(&gGeomList);
+			rwFrameListDeinitialize(&gFrameList);
 			RpClumpDestroy(clump);
 			return nil;
 		}
@@ -271,25 +218,15 @@ RpClumpGtaStreamRead2(RwStream *stream)
 		RpClumpAddAtomic(clump, atomic);
 	}
 
-	RpClumpGtaCancelStream();
-	return clump;
-}
-
-static void
-ResetClumpReadState(void)
-{
 	GeometryListDeinitialize(&gGeomList);
 	rwFrameListDeinitialize(&gFrameList);
-	gFrameList.frames = nil;
-	gFrameList.numFrames = 0;
-	gClumpInfo.numAtomics = 0;
-	numberGeometrys = 0;
-	streamPosition = 0;
-	gClumpReadActive = false;
+	return clump;
 }
 
 void
 RpClumpGtaCancelStream(void)
 {
-	ResetClumpReadState();
+	GeometryListDeinitialize(&gGeomList);
+	rwFrameListDeinitialize(&gFrameList);
+	gFrameList.numFrames = 0;
 }

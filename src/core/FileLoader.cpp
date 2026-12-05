@@ -371,34 +371,19 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 }
 
 static void
-GetNameAndLOD(const char *nodename, char *name, int *n)
+GetNameAndLOD(char *nodename, char *name, int *n)
 {
 	char *underscore = nil;
-	if(name == nil || n == nil)
-		return;
-	name[0] = '\0';
-	*n = -1;
-	if(nodename == nil)
-		return;
-	for(const char *s = nodename; *s != '\0'; s++){
-		if(s[0] == '_' && (s[1] == 'l' || s[1] == 'L') &&
-		   isdigit((unsigned char)s[2]))
-			underscore = (char*)s;
+	for(char *s = nodename; *s != '\0'; s++){
+		if(s[0] == '_' && (s[1] == 'l' || s[1] == 'L') && isdigit(s[2]))
+			underscore = s;
 	}
 	if(underscore){
-		size_t length = (size_t)(underscore - nodename);
-		if(length >= 24)
-			length = 23;
-		memcpy(name, nodename, length);
-		name[length] = '\0';
-		char *end = nil;
-		long value = strtol(underscore + 2, &end, 10);
-		if(end == underscore + 2 || *end != '\0' || value < 0 || value > INT_MAX)
-			return;
-		*n = (int)value;
+		strncpy(name, nodename, underscore - nodename);
+		name[underscore - nodename] = '\0';
+		*n = atoi(underscore + 2);
 	}else{
-		strncpy(name, nodename, 23);
-		name[23] = '\0';
+		strncpy(name, nodename, 24);
 		*n = 0;
 	}
 }
@@ -406,35 +391,25 @@ GetNameAndLOD(const char *nodename, char *name, int *n)
 RpAtomic*
 CFileLoader::FindRelatedModelInfoCB(RpAtomic *atomic, void *data)
 {
-	if(atomic == nil || data == nil || RpAtomicGetFrame(atomic) == nil ||
-	   RpAtomicGetGeometry(atomic) == nil)
-		return atomic;
-	char *nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
-	char name[24];
+	CSimpleModelInfo *mi;
+	char *nodename, name[24];
 	int n;
 	RpClump *clump = (RpClump*)data;
-	if(nodename == nil)
-		return atomic;
+
+	nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
 	GetNameAndLOD(nodename, name, &n);
-	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(name, nil);
-	if(baseInfo == nil || !baseInfo->IsSimple()){
-		debug("Can't find simple atomic model %s\n", name);
-		return atomic;
+	mi = (CSimpleModelInfo*)CModelInfo::GetModelInfo(name, nil);
+	if(mi){
+		assert(mi->IsSimple());
+		CVisibilityPlugins::SetAtomicRenderCallback(atomic, nil);
+		mi->SetAtomic(n, atomic);
+		RpClumpRemoveAtomic(clump, atomic);
+		RpAtomicSetFrame(atomic, RwFrameCreate());
+		CVisibilityPlugins::SetAtomicModelInfo(atomic, mi);
+	}else{
+		debug("Can't find Atomic %s\n", name);
 	}
-	CSimpleModelInfo *mi = (CSimpleModelInfo*)baseInfo;
-	if(n < 0 || n >= mi->m_numAtomics || n >= ARRAY_SIZE(mi->m_atomics) ||
-	   mi->m_atomics[n] != nil){
-		debug("Rejected atomic %s with LOD index %d (count %u)\n", name, n, mi->m_numAtomics);
-		return atomic;
-	}
-	RwFrame *frame = RwFrameCreate();
-	if(frame == nil)
-		return atomic;
-	CVisibilityPlugins::SetAtomicRenderCallback(atomic, nil);
-	mi->SetAtomic(n, atomic);
-	RpClumpRemoveAtomic(clump, atomic);
-	RpAtomicSetFrame(atomic, frame);
-	CVisibilityPlugins::SetAtomicModelInfo(atomic, mi);
+
 	return atomic;
 }
 
@@ -456,8 +431,6 @@ CFileLoader::LoadModelFile(const char *filename)
 
 	debug("Loading model file %s\n", filename);
 	stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, filename);
-	if(stream == nil)
-		return;
 	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
 		clump = RpClumpStreamRead(stream);
 		if(clump){
@@ -480,17 +453,15 @@ CFileLoader::LoadClumpFile(const char *filename)
 
 	debug("Loading model file %s\n", filename);
 	stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, filename);
-	if(stream == nil)
-		return;
 	while(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
 		clump = RpClumpStreamRead(stream);
 		if(clump){
 			nodename = GetFrameNodeName(RpClumpGetFrame(clump));
 			GetNameAndLOD(nodename, name, &n);
-			CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(name, nil);
-			if(baseInfo && baseInfo->IsClump()){
-				mi = (CClumpModelInfo*)baseInfo;
+			mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(name, nil);
+			if(mi){
 				InitClump(clump);
+				assert(mi->IsClump());
 				mi->SetClump(clump);
 			}else
 				RpClumpDestroy(clump);
@@ -505,20 +476,13 @@ CFileLoader::LoadClumpFile(RwStream *stream, uint32 id)
 	RpClump *clump;
 	CClumpModelInfo *mi;
 
-	if(stream == nil)
-		return false;
 	if(!RwStreamFindChunk(stream, rwID_CLUMP, nil, nil))
 		return false;
 	clump = RpClumpStreamRead(stream);
 	if(clump == nil)
 		return false;
-	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(id);
-	if(baseInfo == nil || !baseInfo->IsClump()){
-		RpClumpDestroy(clump);
-		return false;
-	}
-	mi = (CClumpModelInfo*)baseInfo;
 	InitClump(clump);
+	mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
 	mi->SetClump(clump);
 	return true;
 }
@@ -526,20 +490,13 @@ CFileLoader::LoadClumpFile(RwStream *stream, uint32 id)
 bool
 CFileLoader::StartLoadClumpFile(RwStream *stream, uint32 id)
 {
-	if(stream == nil){
-		RpClumpGtaCancelStream();
+	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
+		printf("Start loading %s\n", CModelInfo::GetModelInfo(id)->GetModelName());
+		return RpClumpGtaStreamRead1(stream);
+	}else{
+		printf("FAILED\n");
 		return false;
 	}
-	if(!RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
-		RpClumpGtaCancelStream();
-		return false;
-	}
-	CBaseModelInfo *modelInfo = CModelInfo::GetModelInfo(id);
-	if(modelInfo == nil || !modelInfo->IsClump() || !RpClumpGtaStreamRead1(stream)){
-		RpClumpGtaCancelStream();
-		return false;
-	}
-	return true;
 }
 
 bool
@@ -548,25 +505,18 @@ CFileLoader::FinishLoadClumpFile(RwStream *stream, uint32 id)
 	RpClump *clump;
 	CClumpModelInfo *mi;
 
-	if(stream == nil){
-		RpClumpGtaCancelStream();
-		return false;
-	}
+	printf("Finish loading %s\n", CModelInfo::GetModelInfo(id)->GetModelName());
 	clump = RpClumpGtaStreamRead2(stream);
-	if(clump == nil){
-		RpClumpGtaCancelStream();
+
+	if(clump){
+		InitClump(clump);
+		mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
+		mi->SetClump(clump);
+		return true;
+	}else{
+		printf("FAILED\n");
 		return false;
 	}
-	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(id);
-	if(baseInfo == nil || !baseInfo->IsClump()){
-		RpClumpDestroy(clump);
-		RpClumpGtaCancelStream();
-		return false;
-	}
-	mi = (CClumpModelInfo*)baseInfo;
-	InitClump(clump);
-	mi->SetClump(clump);
-	return true;
 }
 
 CSimpleModelInfo *gpRelatedModelInfo;
@@ -576,51 +526,31 @@ CFileLoader::LoadAtomicFile(RwStream *stream, uint32 id)
 {
 	RpClump *clump;
 
-	if(stream == nil)
-		return false;
-	if(!RwStreamFindChunk(stream, rwID_CLUMP, nil, nil))
-		return false;
-	clump = RpClumpStreamRead(stream);
-	if(clump == nil)
-		return false;
-	InitClump(clump);
-	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(id);
-	if(baseInfo == nil || !baseInfo->IsSimple()){
+	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil)){
+		clump = RpClumpStreamRead(stream);
+		if(clump == nil)
+			return false;
+		InitClump(clump);
+		gpRelatedModelInfo = (CSimpleModelInfo*)CModelInfo::GetModelInfo(id);
+		RpClumpForAllAtomics(clump, SetRelatedModelInfoCB, clump);
 		RpClumpDestroy(clump);
-		return false;
 	}
-	gpRelatedModelInfo = (CSimpleModelInfo*)baseInfo;
-	RpClumpForAllAtomics(clump, SetRelatedModelInfoCB, clump);
-	RpClumpDestroy(clump);
 	return true;
 }
 
 RpAtomic*
 CFileLoader::SetRelatedModelInfoCB(RpAtomic *atomic, void *data)
 {
-	if(atomic == nil || data == nil || gpRelatedModelInfo == nil ||
-	   RpAtomicGetFrame(atomic) == nil || RpAtomicGetGeometry(atomic) == nil)
-		return atomic;
-	char *nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
-	char name[24];
+	char *nodename, name[24];
 	int n;
 	RpClump *clump = (RpClump*)data;
-	if(nodename == nil)
-		return atomic;
+
+	nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
 	GetNameAndLOD(nodename, name, &n);
-	if(n < 0 || n >= gpRelatedModelInfo->m_numAtomics ||
-	   n >= ARRAY_SIZE(gpRelatedModelInfo->m_atomics) ||
-	   gpRelatedModelInfo->m_atomics[n] != nil){
-		debug("Rejected related atomic %s with LOD index %d\n", name, n);
-		return atomic;
-	}
-	RwFrame *frame = RwFrameCreate();
-	if(frame == nil)
-		return atomic;
 	CVisibilityPlugins::SetAtomicRenderCallback(atomic, nil);
 	gpRelatedModelInfo->SetAtomic(n, atomic);
 	RpClumpRemoveAtomic(clump, atomic);
-	RpAtomicSetFrame(atomic, frame);
+	RpAtomicSetFrame(atomic, RwFrameCreate());
 	CVisibilityPlugins::SetAtomicModelInfo(atomic, gpRelatedModelInfo);
 	return atomic;
 }
@@ -634,8 +564,6 @@ CFileLoader::LoadAtomicFile2Return(const char *filename)
 	clump = nil;
 	debug("Loading model file %s\n", filename);
 	stream = RwStreamOpen(rwSTREAMFILENAME, rwSTREAMREAD, filename);
-	if(stream == nil)
-		return nil;
 	if(RwStreamFindChunk(stream, rwID_CLUMP, nil, nil))
 		clump = RpClumpStreamRead(stream);
 	if(clump)
@@ -784,29 +712,25 @@ CFileLoader::LoadObject(const char *line)
 	int damaged;
 	CSimpleModelInfo *mi;
 
-	if(sscanf(line, "%d %23s %23s %d", &id, model, txd, &numObjs) != 4 ||
-	   numObjs < 1 || numObjs > 3)
-		return 0;
+	if(sscanf(line, "%d %s %s %d", &id, model, txd, &numObjs) != 4)
+		return 0;	// game returns return value
 
 	switch(numObjs){
 	case 1:
-		if(sscanf(line, "%d %23s %23s %d %f %d",
-		          &id, model, txd, &numObjs, &dist[0], &flags) != 6)
-			return 0;
+		sscanf(line, "%d %s %s %d %f %d",
+			&id, model, txd, &numObjs, &dist[0], &flags);
 		damaged = 0;
 		break;
 	case 2:
-		if(sscanf(line, "%d %23s %23s %d %f %f %d",
-		          &id, model, txd, &numObjs, &dist[0], &dist[1], &flags) != 7)
-			return 0;
+		sscanf(line, "%d %s %s %d %f %f %d",
+			&id, model, txd, &numObjs, &dist[0], &dist[1], &flags);
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 			0 :	// Yes, no damage model
 			1;	// No, 1 is damaged
 		break;
 	case 3:
-		if(sscanf(line, "%d %23s %23s %d %f %f %f %d",
-		          &id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags) != 8)
-			return 0;
+		sscanf(line, "%d %s %s %d %f %f %f %d",
+			&id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags);
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 				(dist[1] < dist[2] ? 0 : 2) :	// Yes, only 2 can still be a damage model
 			1;	// No, 1 and 2 are damaged
@@ -836,29 +760,25 @@ CFileLoader::LoadTimeObject(const char *line)
 	int damaged;
 	CTimeModelInfo *mi, *other;
 
-	if(sscanf(line, "%d %23s %23s %d", &id, model, txd, &numObjs) != 4 ||
-	   numObjs < 1 || numObjs > 3)
-		return 0;
+	if(sscanf(line, "%d %s %s %d", &id, model, txd, &numObjs) != 4)
+		return 0;	// game returns return value
 
 	switch(numObjs){
 	case 1:
-		if(sscanf(line, "%d %23s %23s %d %f %d %d %d",
-		          &id, model, txd, &numObjs, &dist[0], &flags, &timeOn, &timeOff) != 8)
-			return 0;
+		sscanf(line, "%d %s %s %d %f %d %d %d",
+			&id, model, txd, &numObjs, &dist[0], &flags, &timeOn, &timeOff);
 		damaged = 0;
 		break;
 	case 2:
-		if(sscanf(line, "%d %23s %23s %d %f %f %d %d %d",
-		          &id, model, txd, &numObjs, &dist[0], &dist[1], &flags, &timeOn, &timeOff) != 9)
-			return 0;
+		sscanf(line, "%d %s %s %d %f %f %d %d %d",
+			&id, model, txd, &numObjs, &dist[0], &dist[1], &flags, &timeOn, &timeOff);
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 			0 :	// Yes, no damage model
 			1;	// No, 1 is damaged
 		break;
 	case 3:
-		if(sscanf(line, "%d %23s %23s %d %f %f %f %d %d %d",
-		          &id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags, &timeOn, &timeOff) != 10)
-			return 0;
+		sscanf(line, "%d %s %s %d %f %f %f %d %d %d",
+			&id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags, &timeOn, &timeOff);
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 				(dist[1] < dist[2] ? 0 : 2) :	// Yes, only 2 can still be a damage model
 			1;	// No, 1 and 2 are damaged
@@ -889,8 +809,7 @@ CFileLoader::LoadWeaponObject(const char *line)
 	float dist;
 	CWeaponModelInfo *mi;
 
-	if(sscanf(line, "%d %23s %23s %15s %d %f", &id, model, txd, animFile, &numObjs, &dist) != 6)
-		return 0;
+	sscanf(line, "%d %s %s %s %d %f", &id, model, txd, animFile, &numObjs, &dist);
 
 	mi = CModelInfo::AddWeaponModel(id);
 	mi->SetModelName(model);
@@ -910,7 +829,7 @@ CFileLoader::LoadClumpObject(const char *line)
 	char model[24], txd[24];
 	CClumpModelInfo *mi;
 
-	if(sscanf(line, "%d %23s %23s", &id, model, txd) == 3){
+	if(sscanf(line, "%d %s %s", &id, model, txd) == 3){
 		mi = CModelInfo::AddClumpModel(id);
 		mi->SetModelName(model);
 		mi->SetTexDictionary(txd);
@@ -930,11 +849,10 @@ CFileLoader::LoadVehicleObject(const char *line)
 	CVehicleModelInfo *mi;
 	char *p;
 
-	if(sscanf(line, "%d %23s %23s %7s %15s %31s %15s %11s %d %d %x %d %f",
-	           &id, model, txd,
-	           type, handlingId, gamename, animFile, vehclass,
-	           &frequency, &level, &comprules, &misc, &wheelScale) != 13)
-		return;
+	sscanf(line, "%d %s %s %s %s %s %s %s %d %d %x %d %f",
+		&id, model, txd,
+		type, handlingId, gamename, animFile, vehclass,
+		&frequency, &level, &comprules, &misc, &wheelScale);
 
 	mi = CModelInfo::AddVehicleModel(id);
 	mi->SetModelName(model);
@@ -1010,11 +928,10 @@ CFileLoader::LoadPedObject(const char *line)
 	int animGroupId;
 	int radio1, radio2;
 
-	if(sscanf(line, "%d %23s %23s %23s %23s %23s %x %15s %d %d",
+	sscanf(line, "%d %s %s %s %s %s %x %s %d %d",
 	          &id, model, txd,
 	          pedType, pedStats, animGroup, &carsCanDrive,
-	          animFile, &radio1, &radio2) != 10)
-		return;
+		  animFile, &radio1, &radio2);
 
 	mi = CModelInfo::AddPedModel(id);
 	mi->SetModelName(model);
@@ -1039,8 +956,7 @@ CFileLoader::LoadPathHeader(const char *line, int &type)
 	int id;
 	char modelname[32];
 
-	if(sscanf(line, "%d %d %31s", &type, &id, modelname) != 3)
-		return -1;
+	sscanf(line, "%d %d %s", &type, &id, modelname);
 	return id;
 }
 
@@ -1268,12 +1184,12 @@ CFileLoader::LoadObjectInstance(const char *line)
 	CEntity *entity;
 	float area;
 
-	if(sscanf(line, "%d %23s %f %f %f %f %f %f %f %f %f %f %f",
+	if(sscanf(line, "%d %s %f %f %f %f %f %f %f %f %f %f %f",
 	          &id, name, &area,
 	          &trans.x, &trans.y, &trans.z,
 	          &scale.x, &scale.y, &scale.z,
 	          &axis.x, &axis.y, &axis.z, &angle) != 13){
-		if(sscanf(line, "%d %23s %f %f %f %f %f %f %f %f %f %f",
+		if(sscanf(line, "%d %s %f %f %f %f %f %f %f %f %f %f",
 		          &id, name,
 		          &trans.x, &trans.y, &trans.z,
 		          &scale.x, &scale.y, &scale.z,
@@ -1346,7 +1262,7 @@ CFileLoader::LoadZone(const char *line)
 	float minx, miny, minz;
 	float maxx, maxy, maxz;
 
-	if(sscanf(line, "%23s %d %f %f %f %f %f %f %d", name, &type, &minx, &miny, &minz, &maxx, &maxy, &maxz, &level) == 9)
+	if(sscanf(line, "%s %d %f %f %f %f %f %f %d", name, &type, &minx, &miny, &minz, &maxx, &maxy, &maxz, &level) == 9)
 		CTheZones::CreateZone(name, (eZoneType)type, minx, miny, minz, maxx, maxy, maxz, (eLevelName)level);
 }
 
@@ -1359,12 +1275,12 @@ CFileLoader::LoadCullZone(const char *line)
 	int flags;
 	int wantedLevelDrop = 0;
 
-	if(sscanf(line, "%f %f %f %f %f %f %f %f %f %d %d",
-	           &pos.x, &pos.y, &pos.z,
-	           &minx, &miny, &minz,
-	           &maxx, &maxy, &maxz,
-	           &flags, &wantedLevelDrop) == 11)
-		CCullZones::AddCullZone(pos, minx, maxx, miny, maxy, minz, maxz, flags, wantedLevelDrop);
+	sscanf(line, "%f %f %f %f %f %f %f %f %f %d %d",
+		&pos.x, &pos.y, &pos.z,
+		&minx, &miny, &minz,
+		&maxx, &maxy, &maxz,
+		&flags, &wantedLevelDrop);
+	CCullZones::AddCullZone(pos, minx, maxx, miny, maxy, minz, maxz, flags, wantedLevelDrop);
 }
 
 // unused
@@ -1498,33 +1414,30 @@ CFileLoader::ReloadObject(const char *line)
 	uint32 flags;
 	CSimpleModelInfo *mi;
 
-	if(sscanf(line, "%d %23s %23s %d", &id, model, txd, &numObjs) != 4 ||
-	   numObjs < 1 || numObjs > 3)
+	if(sscanf(line, "%d %s %s %d", &id, model, txd, &numObjs) != 4)
 		return;
 
 	switch(numObjs){
 	case 1:
-		if(sscanf(line, "%d %23s %23s %d %f %d",
-		          &id, model, txd, &numObjs, &dist[0], &flags) != 6)
-			return;
+		sscanf(line, "%d %s %s %d %f %d",
+			&id, model, txd, &numObjs, &dist[0], &flags);
 		break;
 	case 2:
-		if(sscanf(line, "%d %23s %23s %d %f %f %d",
-		          &id, model, txd, &numObjs, &dist[0], &dist[1], &flags) != 7)
-			return;
+		sscanf(line, "%d %s %s %d %f %f %d",
+			&id, model, txd, &numObjs, &dist[0], &dist[1], &flags);
 		break;
 	case 3:
-		if(sscanf(line, "%d %23s %23s %d %f %f %f %d",
-		          &id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags) != 8)
-			return;
+		sscanf(line, "%d %s %s %d %f %f %f %d",
+			&id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags);
 		break;
-	default:
-		return;
 	}
 
 	mi = (CSimpleModelInfo*) CModelInfo::GetModelInfo(id);
-	if(mi && mi->GetModelType() == MITYPE_SIMPLE &&
-	   !strcmp(mi->GetModelName(), model) && mi->m_numAtomics == numObjs) {
+	if (
+#ifdef FIX_BUGS
+		mi &&
+#endif
+	    mi->GetModelType() == MITYPE_SIMPLE && !strcmp(mi->GetModelName(), model) && mi->m_numAtomics == numObjs) {
 		mi->SetLodDistances(dist);
 		SetModelInfoFlags(mi, flags);
 	} else {

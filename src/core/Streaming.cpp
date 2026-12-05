@@ -515,35 +515,16 @@ CStreaming::ConvertBufferToObject(int8 *buf, int32 streamId)
 	CBaseModelInfo *mi;
 	bool success;
 
-	if(streamId < 0 || streamId >= NUMSTREAMINFO || buf == nil)
-		return false;
-
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
 
 	cdsize = ms_aInfoForModel[streamId].GetCdSize();
-	if(cdsize <= 0 || (uint64)cdsize * CDSTREAM_SECTOR_SIZE > 0xFFFFFFFFu){
-		RemoveModel(streamId);
-		ReRequestModel(streamId);
-		return false;
-	}
 	mem.start = (uint8*)buf;
-	mem.length = (uint32)cdsize * CDSTREAM_SECTOR_SIZE;
+	mem.length = cdsize * CDSTREAM_SECTOR_SIZE;
 	stream = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
-	if(stream == nil){
-		RemoveModel(streamId);
-		ReRequestModel(streamId);
-		return false;
-	}
 
 	if(streamId < STREAM_OFFSET_TXD){
 		// Model
 		mi = CModelInfo::GetModelInfo(streamId);
-		if(mi == nil){
-			RwStreamClose(stream, &mem);
-			RemoveModel(streamId);
-			ReRequestModel(streamId);
-			return false;
-		}
 
 		// Txd and anim have to be loaded
 		int animId = mi->GetAnimFileIndex();
@@ -707,68 +688,37 @@ CStreaming::FinishLoadingLargeFile(int8 *buf, int32 streamId)
 	CBaseModelInfo *mi;
 	bool success;
 
-	if(streamId < 0 || streamId >= NUMSTREAMINFO || buf == nil)
-		return false;
-
 	startTime = CTimer::GetCurrentTimeInCycles() / CTimer::GetCyclesPerMillisecond();
 
 	if(ms_aInfoForModel[streamId].m_loadState != STREAMSTATE_STARTED){
-		if(streamId < STREAM_OFFSET_TXD){
-			CBaseModelInfo *modelInfo = CModelInfo::GetModelInfo(streamId);
-			if(modelInfo)
-				modelInfo->RemoveRef();
-		}
+		if(streamId < STREAM_OFFSET_TXD)
+			CModelInfo::GetModelInfo(streamId)->RemoveRef();
 		return false;
 	}
 
-	uint32 cdSize = ms_aInfoForModel[streamId].GetCdSize();
-	if(cdSize == 0 || (uint64)cdSize * CDSTREAM_SECTOR_SIZE > 0xFFFFFFFFu){
-		if(streamId < STREAM_OFFSET_TXD){
-			CBaseModelInfo *modelInfo = CModelInfo::GetModelInfo(streamId);
-			if(modelInfo)
-				modelInfo->RemoveRef();
-		}
-		RemoveModel(streamId);
-		ReRequestModel(streamId);
-		return false;
-	}
 	mem.start = (uint8*)buf;
-	mem.length = cdSize * CDSTREAM_SECTOR_SIZE;
+	mem.length = ms_aInfoForModel[streamId].GetCdSize() * CDSTREAM_SECTOR_SIZE;
 	stream = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
-	if(stream == nil){
-		if(streamId < STREAM_OFFSET_TXD){
-			CBaseModelInfo *modelInfo = CModelInfo::GetModelInfo(streamId);
-			if(modelInfo)
-				modelInfo->RemoveRef();
-		}
-		RemoveModel(streamId);
-		ReRequestModel(streamId);
-		return false;
-	}
 
 	if(streamId < STREAM_OFFSET_TXD){
 		// Model
 		mi = CModelInfo::GetModelInfo(streamId);
-		if(mi == nil){
-			success = false;
-		}else{
-			PUSH_MEMID(MEMID_STREAM_MODELS);
-			CTxdStore::SetCurrentTxd(mi->GetTxdSlot());
-			success = CFileLoader::FinishLoadClumpFile(stream, streamId);
-			if(success){
+		PUSH_MEMID(MEMID_STREAM_MODELS);
+		CTxdStore::SetCurrentTxd(mi->GetTxdSlot());
+		success = CFileLoader::FinishLoadClumpFile(stream, streamId);
+		if(success){
 #ifdef USE_CUSTOM_ALLOCATOR
-				RpClumpForAllAtomics((RpClump*)mi->GetRwObject(), RegisterAtomicMemPtrsCB, nil);
+			RpClumpForAllAtomics((RpClump*)mi->GetRwObject(), RegisterAtomicMemPtrsCB, nil);
 #endif
-				success = AddToLoadedVehiclesList(streamId);
-			}
-			POP_MEMID();
-			mi->RemoveRef();
-			CTxdStore::RemoveRefWithoutDelete(mi->GetTxdSlot());
-#if GTA_VERSION > GTAVC_PS2
-			if(mi->GetAnimFileIndex() != -1)
-				CAnimManager::RemoveAnimBlockRefWithoutDelete(mi->GetAnimFileIndex());
-#endif
+			success = AddToLoadedVehiclesList(streamId);
 		}
+		POP_MEMID();
+		mi->RemoveRef();
+		CTxdStore::RemoveRefWithoutDelete(mi->GetTxdSlot());
+#if GTA_VERSION > GTAVC_PS2
+		if(mi->GetAnimFileIndex() != -1)
+			CAnimManager::RemoveAnimBlockRefWithoutDelete(mi->GetAnimFileIndex());
+#endif
 	}else if(streamId >= STREAM_OFFSET_TXD && streamId < STREAM_OFFSET_COL){
 		// Txd
 		CTxdStore::AddRef(streamId - STREAM_OFFSET_TXD);

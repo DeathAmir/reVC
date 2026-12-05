@@ -43,8 +43,7 @@ RwTextureGtaStreamRead(RwStream *stream)
 	RwUInt32 size, version;
 	RwTexture *tex;
 
-	if(stream == nil || !RwStreamFindChunk(stream, rwID_TEXTURENATIVE, &size, &version) ||
-	   size == 0 || size > 64u*1024u*1024u)
+	if(!RwStreamFindChunk(stream, rwID_TEXTURENATIVE, &size, &version))
 		return nil;
 
 #ifdef GTA_PC
@@ -84,11 +83,9 @@ RwTexDictionaryGtaStreamRead(RwStream *stream)
 	RwTexDictionary *texDict;
 	RwTexture *tex;
 
-	if(stream == nil || !RwStreamFindChunk(stream, rwID_STRUCT, &size, &version) ||
-	   size != sizeof(numTextures))
+	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version))
 		return nil;
-	if(RwStreamRead(stream, &numTextures, sizeof(numTextures)) != sizeof(numTextures) ||
-	   numTextures < 0 || numTextures > 4096)
+	if(RwStreamRead(stream, &numTextures, size) != size)
 		return nil;
 
 	texDict = RwTexDictionaryCreate();
@@ -119,13 +116,11 @@ RwTexDictionaryGtaStreamRead1(RwStream *stream)
 	RwTexDictionary *texDict;
 	RwTexture *tex;
 
-	numberTextures = -1;
-	streamPosition = 0;
-	if(stream == nil || !RwStreamFindChunk(stream, rwID_STRUCT, &size, &version) ||
-	   size != sizeof(numTextures))
+	numberTextures = 0;
+	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version))
 		return nil;
-	if(RwStreamRead(stream, &numTextures, sizeof(numTextures)) != sizeof(numTextures) ||
-	   numTextures < 0 || numTextures > 4096)
+	assert(size == 4);
+	if(RwStreamRead(stream, &numTextures, size) != size)
 		return nil;
 
 	texDict = RwTexDictionaryCreate();
@@ -141,8 +136,6 @@ RwTexDictionaryGtaStreamRead1(RwStream *stream)
 		if(tex == nil){
 			RwTexDictionaryForAllTextures(texDict, destroyTexture, nil);
 			RwTexDictionaryDestroy(texDict);
-			numberTextures = -1;
-			streamPosition = 0;
 			return nil;
 		}
 		RwTexDictionaryAddTexture(texDict, tex);
@@ -150,13 +143,6 @@ RwTexDictionaryGtaStreamRead1(RwStream *stream)
 
 	numberTextures = numTextures;
 	streamPosition = STREAMPOS(stream);
-	if(streamPosition < 0){
-		RwTexDictionaryForAllTextures(texDict, destroyTexture, nil);
-		RwTexDictionaryDestroy(texDict);
-		numberTextures = -1;
-		streamPosition = 0;
-		return nil;
-	}
 
 	return texDict;
 }
@@ -166,16 +152,6 @@ RwTexDictionaryGtaStreamRead2(RwStream *stream, RwTexDictionary *texDict)
 {
 	RwTexture *tex;
 
-	if(stream == nil || texDict == nil || numberTextures < 0 ||
-	   streamPosition < 0 || STREAMPOS(stream) > streamPosition){
-		if(texDict){
-			RwTexDictionaryForAllTextures(texDict, destroyTexture, nil);
-			RwTexDictionaryDestroy(texDict);
-		}
-		numberTextures = -1;
-		streamPosition = 0;
-		return nil;
-	}
 	RwStreamSkip(stream, streamPosition - STREAMPOS(stream));
 
 	while(numberTextures--){
@@ -183,15 +159,11 @@ RwTexDictionaryGtaStreamRead2(RwStream *stream, RwTexDictionary *texDict)
 		if(tex == nil){
 			RwTexDictionaryForAllTextures(texDict, destroyTexture, nil);
 			RwTexDictionaryDestroy(texDict);
-			numberTextures = -1;
-			streamPosition = 0;
 			return nil;
 		}
 		RwTexDictionaryAddTexture(texDict, tex);
 	}
 
-	numberTextures = -1;
-	streamPosition = 0;
 	return texDict;
 }
 
