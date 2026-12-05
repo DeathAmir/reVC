@@ -32,6 +32,10 @@ target_link_libraries(${EXECUTABLE} PRIVATE
     Threads::Threads
 )
 
+if(WIN32)
+    target_link_libraries(${EXECUTABLE} PRIVATE dbghelp)
+endif()
+
 if(ANDROID)
     target_link_libraries(${EXECUTABLE} PRIVATE
             log
