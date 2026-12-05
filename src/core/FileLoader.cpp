@@ -371,19 +371,34 @@ CFileLoader::LoadCollisionModel(uint8 *buf, CColModel &model, char *modelname)
 }
 
 static void
-GetNameAndLOD(char *nodename, char *name, int *n)
+GetNameAndLOD(const char *nodename, char *name, int *n)
 {
 	char *underscore = nil;
-	for(char *s = nodename; *s != '\0'; s++){
-		if(s[0] == '_' && (s[1] == 'l' || s[1] == 'L') && isdigit(s[2]))
-			underscore = s;
+	if(name == nil || n == nil)
+		return;
+	name[0] = '\0';
+	*n = -1;
+	if(nodename == nil)
+		return;
+	for(const char *s = nodename; *s != '\0'; s++){
+		if(s[0] == '_' && (s[1] == 'l' || s[1] == 'L') &&
+		   isdigit((unsigned char)s[2]))
+			underscore = (char*)s;
 	}
 	if(underscore){
-		strncpy(name, nodename, underscore - nodename);
-		name[underscore - nodename] = '\0';
-		*n = atoi(underscore + 2);
+		size_t length = (size_t)(underscore - nodename);
+		if(length >= 24)
+			length = 23;
+		memcpy(name, nodename, length);
+		name[length] = '\0';
+		char *end = nil;
+		long value = strtol(underscore + 2, &end, 10);
+		if(end == underscore + 2 || *end != '\0' || value < 0 || value > INT_MAX)
+			return;
+		*n = (int)value;
 	}else{
-		strncpy(name, nodename, 24);
+		strncpy(name, nodename, 23);
+		name[23] = '\0';
 		*n = 0;
 	}
 }
@@ -391,25 +406,34 @@ GetNameAndLOD(char *nodename, char *name, int *n)
 RpAtomic*
 CFileLoader::FindRelatedModelInfoCB(RpAtomic *atomic, void *data)
 {
-	CSimpleModelInfo *mi;
-	char *nodename, name[24];
+	if(atomic == nil || data == nil || RpAtomicGetFrame(atomic) == nil)
+		return atomic;
+	char *nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
+	char name[24];
 	int n;
 	RpClump *clump = (RpClump*)data;
-
-	nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
+	if(nodename == nil)
+		return atomic;
 	GetNameAndLOD(nodename, name, &n);
-	mi = (CSimpleModelInfo*)CModelInfo::GetModelInfo(name, nil);
-	if(mi){
-		assert(mi->IsSimple());
-		CVisibilityPlugins::SetAtomicRenderCallback(atomic, nil);
-		mi->SetAtomic(n, atomic);
-		RpClumpRemoveAtomic(clump, atomic);
-		RpAtomicSetFrame(atomic, RwFrameCreate());
-		CVisibilityPlugins::SetAtomicModelInfo(atomic, mi);
-	}else{
-		debug("Can't find Atomic %s\n", name);
+	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(name, nil);
+	if(baseInfo == nil || !baseInfo->IsSimple()){
+		debug("Can't find simple atomic model %s\n", name);
+		return atomic;
 	}
-
+	CSimpleModelInfo *mi = (CSimpleModelInfo*)baseInfo;
+	if(n < 0 || n >= mi->m_numAtomics || n >= ARRAY_SIZE(mi->m_atomics) ||
+	   mi->m_atomics[n] != nil){
+		debug("Rejected atomic %s with LOD index %d (count %u)\n", name, n, mi->m_numAtomics);
+		return atomic;
+	}
+	RwFrame *frame = RwFrameCreate();
+	if(frame == nil)
+		return atomic;
+	CVisibilityPlugins::SetAtomicRenderCallback(atomic, nil);
+	mi->SetAtomic(n, atomic);
+	RpClumpRemoveAtomic(clump, atomic);
+	RpAtomicSetFrame(atomic, frame);
+	CVisibilityPlugins::SetAtomicModelInfo(atomic, mi);
 	return atomic;
 }
 
@@ -570,16 +594,29 @@ CFileLoader::LoadAtomicFile(RwStream *stream, uint32 id)
 RpAtomic*
 CFileLoader::SetRelatedModelInfoCB(RpAtomic *atomic, void *data)
 {
-	char *nodename, name[24];
+	if(atomic == nil || data == nil || gpRelatedModelInfo == nil ||
+	   RpAtomicGetFrame(atomic) == nil)
+		return atomic;
+	char *nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
+	char name[24];
 	int n;
 	RpClump *clump = (RpClump*)data;
-
-	nodename = GetFrameNodeName(RpAtomicGetFrame(atomic));
+	if(nodename == nil)
+		return atomic;
 	GetNameAndLOD(nodename, name, &n);
+	if(n < 0 || n >= gpRelatedModelInfo->m_numAtomics ||
+	   n >= ARRAY_SIZE(gpRelatedModelInfo->m_atomics) ||
+	   gpRelatedModelInfo->m_atomics[n] != nil){
+		debug("Rejected related atomic %s with LOD index %d\n", name, n);
+		return atomic;
+	}
+	RwFrame *frame = RwFrameCreate();
+	if(frame == nil)
+		return atomic;
 	CVisibilityPlugins::SetAtomicRenderCallback(atomic, nil);
 	gpRelatedModelInfo->SetAtomic(n, atomic);
 	RpClumpRemoveAtomic(clump, atomic);
-	RpAtomicSetFrame(atomic, RwFrameCreate());
+	RpAtomicSetFrame(atomic, frame);
 	CVisibilityPlugins::SetAtomicModelInfo(atomic, gpRelatedModelInfo);
 	return atomic;
 }
@@ -743,25 +780,29 @@ CFileLoader::LoadObject(const char *line)
 	int damaged;
 	CSimpleModelInfo *mi;
 
-	if(sscanf(line, "%d %s %s %d", &id, model, txd, &numObjs) != 4)
-		return 0;	// game returns return value
+	if(sscanf(line, "%d %23s %23s %d", &id, model, txd, &numObjs) != 4 ||
+	   numObjs < 1 || numObjs > 3)
+		return 0;
 
 	switch(numObjs){
 	case 1:
-		sscanf(line, "%d %s %s %d %f %d",
-			&id, model, txd, &numObjs, &dist[0], &flags);
+		if(sscanf(line, "%d %23s %23s %d %f %d",
+		          &id, model, txd, &numObjs, &dist[0], &flags) != 6)
+			return 0;
 		damaged = 0;
 		break;
 	case 2:
-		sscanf(line, "%d %s %s %d %f %f %d",
-			&id, model, txd, &numObjs, &dist[0], &dist[1], &flags);
+		if(sscanf(line, "%d %23s %23s %d %f %f %d",
+		          &id, model, txd, &numObjs, &dist[0], &dist[1], &flags) != 7)
+			return 0;
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 			0 :	// Yes, no damage model
 			1;	// No, 1 is damaged
 		break;
 	case 3:
-		sscanf(line, "%d %s %s %d %f %f %f %d",
-			&id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags);
+		if(sscanf(line, "%d %23s %23s %d %f %f %f %d",
+		          &id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags) != 8)
+			return 0;
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 				(dist[1] < dist[2] ? 0 : 2) :	// Yes, only 2 can still be a damage model
 			1;	// No, 1 and 2 are damaged
@@ -791,25 +832,29 @@ CFileLoader::LoadTimeObject(const char *line)
 	int damaged;
 	CTimeModelInfo *mi, *other;
 
-	if(sscanf(line, "%d %s %s %d", &id, model, txd, &numObjs) != 4)
-		return 0;	// game returns return value
+	if(sscanf(line, "%d %23s %23s %d", &id, model, txd, &numObjs) != 4 ||
+	   numObjs < 1 || numObjs > 3)
+		return 0;
 
 	switch(numObjs){
 	case 1:
-		sscanf(line, "%d %s %s %d %f %d %d %d",
-			&id, model, txd, &numObjs, &dist[0], &flags, &timeOn, &timeOff);
+		if(sscanf(line, "%d %23s %23s %d %f %d %d %d",
+		          &id, model, txd, &numObjs, &dist[0], &flags, &timeOn, &timeOff) != 8)
+			return 0;
 		damaged = 0;
 		break;
 	case 2:
-		sscanf(line, "%d %s %s %d %f %f %d %d %d",
-			&id, model, txd, &numObjs, &dist[0], &dist[1], &flags, &timeOn, &timeOff);
+		if(sscanf(line, "%d %23s %23s %d %f %f %d %d %d",
+		          &id, model, txd, &numObjs, &dist[0], &dist[1], &flags, &timeOn, &timeOff) != 9)
+			return 0;
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 			0 :	// Yes, no damage model
 			1;	// No, 1 is damaged
 		break;
 	case 3:
-		sscanf(line, "%d %s %s %d %f %f %f %d %d %d",
-			&id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags, &timeOn, &timeOff);
+		if(sscanf(line, "%d %23s %23s %d %f %f %f %d %d %d",
+		          &id, model, txd, &numObjs, &dist[0], &dist[1], &dist[2], &flags, &timeOn, &timeOff) != 10)
+			return 0;
 		damaged = dist[0] < dist[1] ?	// Are distances increasing?
 				(dist[1] < dist[2] ? 0 : 2) :	// Yes, only 2 can still be a damage model
 			1;	// No, 1 and 2 are damaged
@@ -840,7 +885,8 @@ CFileLoader::LoadWeaponObject(const char *line)
 	float dist;
 	CWeaponModelInfo *mi;
 
-	sscanf(line, "%d %s %s %s %d %f", &id, model, txd, animFile, &numObjs, &dist);
+	if(sscanf(line, "%d %23s %23s %15s %d %f", &id, model, txd, animFile, &numObjs, &dist) != 6)
+		return 0;
 
 	mi = CModelInfo::AddWeaponModel(id);
 	mi->SetModelName(model);
@@ -860,7 +906,7 @@ CFileLoader::LoadClumpObject(const char *line)
 	char model[24], txd[24];
 	CClumpModelInfo *mi;
 
-	if(sscanf(line, "%d %s %s", &id, model, txd) == 3){
+	if(sscanf(line, "%d %23s %23s", &id, model, txd) == 3){
 		mi = CModelInfo::AddClumpModel(id);
 		mi->SetModelName(model);
 		mi->SetTexDictionary(txd);
