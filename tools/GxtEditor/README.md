@@ -1,11 +1,12 @@
-# GXT Editor Native
+# GXT Editor
 
-Lightweight C++17 Windows desktop utility built directly on the Win32 API and Windows common controls. No FLTK, Qt, WebView, .NET, vcpkg, or third-party runtime DLLs.
+A lightweight C++17 Windows modding utility using Dear ImGui, Win32 and Direct3D 11. The UI is custom-drawn, borderless and does not use native Win32 buttons, tabs or edit controls.
 
-- Vice City GXT: read and rebuild TABL/TKEY/TDAT tables, edit keys and text, add and delete entries.
-- SCM/CLEO: raw hex editor with offsets and save-as. Opcode disassembly and recompilation are not included.
-- IMG: GTA III/Vice City v1 paired IMG+DIR archives and San Andreas v2 archives; browse, import, replace, delete, extract, rebuild.
-- Builds x86 and x64 standalone EXEs using the Windows SDK and Visual Studio.
+- GXT: browse tables, edit keys/text, add/delete entries and save.
+- SCM/CLEO: raw hex editor with offsets; no opcode disassembly.
+- IMG: v1 IMG+DIR and v2 archives; browse, import, replace, rename, delete, extract and rebuild.
+- Builds x86 and x64 standalone EXEs with the static MSVC runtime.
+- Uses the installed Segoe UI and Consolas fonts with built-in fallback. Dear ImGui is fetched at configure time; no FLTK, Qt, WebView or .NET runtime.
 
 IMG entries are sector-sized, so extracted files can include padding. Keep backups before replacing game files.
 
