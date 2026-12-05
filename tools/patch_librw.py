@@ -533,9 +533,20 @@ FrameList_::streamRead(Stream *stream)
 	return this;
 
 fail:
-	for(int32 i = 0; i < numFrames; i++)
-		if(frames[i] && frames[i]->getParent() == nil)
-			frames[i]->destroyHierarchy();
+	for(int32 i = 0; i < numFrames; i++){
+		Frame *root = frames[i];
+		if(root == nil || root->getParent() != nil)
+			continue;
+		for(int32 j = 0; j < numFrames; j++){
+			Frame *candidate = frames[j];
+			for(Frame *parent = candidate; parent; parent = parent->getParent())
+				if(parent == root){
+					frames[j] = nil;
+					break;
+				}
+		}
+		root->destroyHierarchy();
+	}
 	rwFree(frames);
 	this->frames = nil;
 	this->numFrames = 0;
