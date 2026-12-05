@@ -2,3 +2,74 @@ name: reVC premake amd64
 
 on:
   workflow_dispatch:
+  push:
+    branches: [miami]
+  pull_request:
+    branches: [miami]
+
+env:
+  GLFW_FILE: glfw-3.3.2.bin.WIN64.zip
+  GLFW_URL: https://github.com/glfw/glfw/releases/download/3.3.2/glfw-3.3.2.bin.WIN64.zip
+  GLFW_DIR: glfw-3.3.2.bin.WIN64
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - win-amd64-librw_d3d9-oal
+          - win-amd64-librw_gl3_glfw-oal
+        buildtype: [Release]
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Download 64-bit GLFW
+        if: contains(matrix.platform, 'gl3_glfw')
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:GLFW_URL -OutFile $env:GLFW_FILE
+          Expand-Archive -Path $env:GLFW_FILE -DestinationPath .
+
+      - name: Patch vendored librw
+        shell: pwsh
+        run: python tools/patch_librw.py
+
+      - name: Generate 64-bit Visual Studio solution
+        shell: pwsh
+        run: |
+          ./premake5.exe vs2019 --with-librw --no-full-paths --glfwdir64=$env:GLFW_DIR
+
+      - name: Build x64
+        shell: pwsh
+        run: |
+          msbuild build/reVC.sln /m /p:Configuration=$env:BUILD_CONFIGURATION /p:Platform=$env:BUILD_PLATFORM
+        env:
+          BUILD_CONFIGURATION: ${{ matrix.buildtype }}
+          BUILD_PLATFORM: ${{ matrix.platform }}
+
+      - name: Stage x64 game binary and symbols
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force gamefiles | Out-Null
+          Copy-Item "bin/$env:BUILD_PLATFORM/$env:BUILD_CONFIGURATION/reVC.exe" gamefiles/
+          Copy-Item "bin/$env:BUILD_PLATFORM/$env:BUILD_CONFIGURATION/reVC.pdb" gamefiles/
+          Copy-Item "vendor/mpg123/dist/Win64/libmpg123-0.dll" gamefiles/
+          Copy-Item "vendor/openal-soft/dist/Win64/OpenAL32.dll" gamefiles/
+        env:
+          BUILD_CONFIGURATION: ${{ matrix.buildtype }}
+          BUILD_PLATFORM: ${{ matrix.platform }}
+
+      - name: Upload x64 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: reVC_${{ matrix.buildtype }}_${{ matrix.platform }}
+          path: gamefiles/*
+          if-no-files-found: error
