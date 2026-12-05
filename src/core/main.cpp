@@ -2401,15 +2401,20 @@ int
 main(int argc, char *argv[])
 {
     InstallCrashHandler();
+    ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "Crash handler installed");
 
 #ifdef __MWERKS__
 	mwInit(); // metrowerks initialisation
 #endif
 
 	SystemInit();
+	ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "SystemInit completed");
 
-	if(RsEventHandler(rsINITIALIZE, nil) == rsEVENTERROR)
+	if(RsEventHandler(rsINITIALIZE, nil) == rsEVENTERROR){
+		ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "RenderWare initialization returned rsEVENTERROR");
 		return 0;
+	}
+	ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "RenderWare initialization completed");
 
 #ifdef GTA_PS2
 	int32 r = TheMemoryCard.CheckCardStateAtGameStartUp(CARD_ONE);
@@ -2433,12 +2438,15 @@ main(int argc, char *argv[])
 	PlayIntroMPEGs();
 
 	GameInit(false);
+	ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "GameInit completed");
 
 	frameCount = 0;
 	while(frameCount < 100);
 
 	CGame::InitialiseOnceAfterRW();
+	ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "InitialiseOnceAfterRW completed");
 
+	ReVCLogDiagnostic("startup", __FILE__, "main", __LINE__, "Entering main game loop");
 	TheGame();
 
 #if 0	// maybe ifndef FINAL or MASTER?
