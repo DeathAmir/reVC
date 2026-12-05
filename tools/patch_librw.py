@@ -640,7 +640,7 @@ Atomic::streamReadClump(Stream *stream,
 		g->destroy();
 	}else
 		atomic->setGeometry(geometryList[buf[1]], 0);
-	atomic->object.object.flags = version < 0x30400 ? buf[1] : buf[2];
+	atomic->object.object.flags = buf[2];
 
 	atomicRights[0] = 0;
 	if(!s_plglist.streamRead(stream, atomic))
