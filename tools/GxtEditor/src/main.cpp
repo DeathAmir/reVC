@@ -100,6 +100,8 @@ public:
 #include <windows.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <windowsx.h>
 #include <d3d11.h>
 #include <dxgi.h>
 #include <wrl/client.h>
@@ -131,14 +133,14 @@ static bool CreateDevice(HWND h){DXGI_SWAP_CHAIN_DESC sd{};sd.BufferCount=2;sd.B
 #if defined(_DEBUG)
  flags|=D3D11_CREATE_DEVICE_DEBUG;
 #endif
- D3D_FEATURE_LEVEL level;const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_0,D3D_FEATURE_LEVEL_10_0};HRESULT hr=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,flags,levels,2,D3D11_SDK_VERSION,&sd,&g_swap,&g_device,&level,&g_context);if(FAILED(hr))return false;CreateTarget();return g_target!=nullptr;}
+ D3D_FEATURE_LEVEL level;const D3D_FEATURE_LEVEL levels[]={D3D_FEATURE_LEVEL_11_0,D3D_FEATURE_LEVEL_10_0};HRESULT hr=D3D11CreateDeviceAndSwapChain(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,flags,levels,2,D3D11_SDK_VERSION,&sd,&g_swap,&g_device,&level,&g_context);if(FAILED(hr))return false;CreateTarget();return g_target.Get()!=nullptr;}
 static void DestroyDevice(){CleanupTarget();g_swap.Reset();g_context.Reset();g_device.Reset();}
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND,UINT,WPARAM,LPARAM);
 static HWND g_hwnd=nullptr;static bool g_minimize=false;static bool g_maximize=false;
 static LRESULT CALLBACK WindowProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
  if(ImGui::GetCurrentContext()&&ImGui_ImplWin32_WndProcHandler(h,msg,wp,lp))return 1;
  switch(msg){
- case WM_SIZE:if(g_device&&wp!=SIZE_MINIMIZED){CleanupTarget();g_swap->ResizeBuffers(0,UINT(LOWORD(lp)),UINT(HIWORD(lp)),DXGI_FORMAT_UNKNOWN,0);CreateTarget();}return 0;
+ case WM_SIZE:if(g_device.Get()&&wp!=SIZE_MINIMIZED){CleanupTarget();g_swap->ResizeBuffers(0,UINT(LOWORD(lp)),UINT(HIWORD(lp)),DXGI_FORMAT_UNKNOWN,0);CreateTarget();}return 0;
  case WM_SYSCOMMAND:if((wp&0xfff0)==SC_KEYMENU)return 0;break;
  case WM_NCHITTEST:{POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&p);RECT r;GetClientRect(h,&r);const int grip=7;bool left=p.x<grip,right=p.x>=r.right-grip,top=p.y<grip,bottom=p.y>=r.bottom-grip;if(top&&left)return HTTOPLEFT;if(top&&right)return HTTOPRIGHT;if(bottom&&left)return HTBOTTOMLEFT;if(bottom&&right)return HTBOTTOMRIGHT;if(left)return HTLEFT;if(right)return HTRIGHT;if(top)return HTTOP;return HTCLIENT;}
  case WM_DESTROY:PostQuitMessage(0);return 0;
@@ -170,7 +172,7 @@ class App{
  void GxtPanel(){Header("TEXT DATABASE","GXT / TABL / TKEY / TDAT");ImGui::BeginGroup();if(ImGui::Button("Open GXT",ImVec2(110,34)))LoadGxt();ImGui::SameLine();if(ImGui::Button("Save As",ImVec2(100,34)))SaveGxt();ImGui::SameLine();if(ImGui::Button("＋ Add",ImVec2(90,34)))AddEntry();ImGui::SameLine();if(ImGui::Button("Delete",ImVec2(90,34)))DeleteEntry();ImGui::SameLine();if(gxtDirty)ImGui::TextColored(ImVec4(1,.72f,.28f,1),"● Unsaved changes");else ImGui::TextDisabled("● Saved");ImGui::EndGroup();ImGui::Spacing();
   ImGui::BeginChild("##tables",ImVec2(180,0),true);ImGui::TextDisabled("TABLES");ImGui::Separator();for(int i=0;i<int(gxt.tables.size());i++){bool sel=tableIndex==i;if(ImGui::Selectable(gxt.tables[i].name.c_str(),sel)){tableIndex=i;entryIndex=-1;editKey.clear();editText.clear();}}ImGui::EndChild();ImGui::SameLine();
   ImGui::BeginChild("##entries",ImVec2(330,0),true);ImGui::TextDisabled("ENTRIES");ImGui::Separator();if(tableIndex>=0&&tableIndex<int(gxt.tables.size())){auto&v=gxt.tables[tableIndex].entries;for(int i=0;i<int(v.size());i++){std::string label=v[i].key+"  |  "+toUtf8(v[i].text);if(label.size()>62)label=label.substr(0,59)+"...";if(ImGui::Selectable(label.c_str(),entryIndex==i))SelectEntry(i);}}else ImGui::TextDisabled("Open a GXT file to browse entries.");ImGui::EndChild();ImGui::SameLine();
-  ImGui::BeginChild("##editor",ImVec2(0,0),true);ImGui::TextDisabled("ENTRY EDITOR");ImGui::Separator();if(entryIndex>=0){ImGui::Text("Key");ImGui::SetNextItemWidth(220);if(ImGui::InputText("##key",&editKey,ImGuiInputTextFlags_CharsNoBlank)){}ImGui::Spacing();ImGui::Text("Text");ImGui::InputTextMultiline("##gxttext",&editText,ImVec2(-1,ImGui::GetContentRegionAvail().y-54));if(ImGui::Button("Apply changes",ImVec2(150,36)))ApplyEntry();}else ImGui::TextDisabled("Select an entry to edit its key and text.");ImGui::EndChild();
+  ImGui::BeginChild("##editor",ImVec2(0,0),true);ImGui::TextDisabled("ENTRY EDITOR");ImGui::Separator();if(entryIndex>=0){ImGui::Text("Key");ImGui::SetNextItemWidth(220);InputTextSingleString("##key",editKey,ImGuiInputTextFlags_CharsNoBlank);ImGui::Spacing();ImGui::Text("Text");InputTextString("##gxttext",editText,ImVec2(-1,ImGui::GetContentRegionAvail().y-54));if(ImGui::Button("Apply changes",ImVec2(150,36)))ApplyEntry();}else ImGui::TextDisabled("Select an entry to edit its key and text.");ImGui::EndChild();
  }
  void ScmPanel(){Header("SCRIPT HEX VIEWER","SCM / CLEO / RAW BINARY");if(ImGui::Button("Open Script",ImVec2(120,34)))LoadScm();ImGui::SameLine();if(ImGui::Button("Save As",ImVec2(100,34)))SaveScm();ImGui::SameLine();ImGui::TextDisabled("Raw bytes only · no opcode disassembly");ImGui::Spacing();ImGui::BeginChild("##hexeditor",ImVec2(0,0),true);ImGui::PushFont(ImGui::GetIO().Fonts->Fonts.Size>1?ImGui::GetIO().Fonts->Fonts[1]:ImGui::GetIO().FontDefault);InputTextString("##hex",hexText,ImVec2(-1,-1));ImGui::PopFont();ImGui::EndChild();}
  void ImgPanel(){Header("ARCHIVE WORKBENCH","IMG V1 / V2");if(ImGui::Button("Open IMG",ImVec2(110,34)))LoadImg();ImGui::SameLine();if(ImGui::Button("Rebuild As",ImVec2(110,34)))SaveImg();ImGui::SameLine();if(ImGui::Button("Import",ImVec2(90,34)))ImportImg();ImGui::SameLine();if(ImGui::Button("Replace",ImVec2(90,34)))ReplaceImg();ImGui::SameLine();if(ImGui::Button("Extract",ImVec2(90,34)))ExtractImg();ImGui::SameLine();if(ImGui::Button("Extract All",ImVec2(105,34)))ExtractAll();ImGui::SameLine();if(ImGui::Button("Delete",ImVec2(85,34)))DeleteImg();ImGui::Spacing();
