@@ -35,7 +35,7 @@ GeometryListStreamRead1(RwStream *stream, rpGeometryList *geomlist)
 	geomlist->numGeoms = 0;
 	if(!RwStreamFindChunk(stream, rwID_STRUCT, &size, &version) || size != 4)
 		return nil;
-	if(RwStreamRead(stream, &numGeoms, 4) != 4 || numGeoms < 0 || numGeoms > 65536 || (numGeoms & 1))
+	if(RwStreamRead(stream, &numGeoms, 4) != 4 || numGeoms < 0 || numGeoms > 65536)
 		return nil;
 
 	numberGeometrys = numGeoms/2;
