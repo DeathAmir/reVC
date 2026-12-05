@@ -941,3 +941,102 @@ Geometry::allocateData(void)
 }"""
 )
 path.write_text(source, encoding="utf-8", newline="")
+
+path = Path("vendor/librw/src/texture.cpp")
+source = path.read_text(encoding="utf-8")
+replace_once(
+"""Texture*
+Texture::streamRead(Stream *stream)
+{
+	uint32 length;
+	char name[128], mask[128];
+	if(!findChunk(stream, ID_STRUCT, nil, nil)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint32 filterAddressing = stream->readU32();
+	// if V addressing is 0, copy U
+	if((filterAddressing & 0xF000) == 0)
+		filterAddressing |= (filterAddressing&0xF00) << 4;
+
+	// if using mipmap filter mode, set automipmapping,
+	// if 0x10000 is set, set mipmapping
+
+	if(!findChunk(stream, ID_STRING, &length, nil)){
+		RWERROR((ERR_CHUNK, "STRING"));
+		return nil;
+	}
+	stream->read8(name, length);
+
+	if(!findChunk(stream, ID_STRING, &length, nil)){
+		RWERROR((ERR_CHUNK, "STRING"));
+		return nil;
+	}
+	stream->read8(mask, length);
+
+	bool32 mipState = getMipmapping();""",
+"""Texture*
+Texture::streamRead(Stream *stream)
+{
+	uint32 length, structSize;
+	char name[128] = {};
+	char mask[128] = {};
+	if(stream == nil || !findChunk(stream, ID_STRUCT, &structSize, nil) ||
+	   structSize != sizeof(uint32)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint32 filterAddressing = 0;
+	if(stream->read32(&filterAddressing, sizeof(filterAddressing)) != sizeof(filterAddressing))
+		return nil;
+	if((filterAddressing & 0xF000) == 0)
+		filterAddressing |= (filterAddressing&0xF00) << 4;
+
+	if(!findChunk(stream, ID_STRING, &length, nil) || length >= sizeof(name) ||
+	   stream->read8(name, length) != length){
+		RWERROR((ERR_CHUNK, "STRING"));
+		return nil;
+	}
+	name[length] = '\\0';
+
+	if(!findChunk(stream, ID_STRING, &length, nil) || length >= sizeof(mask) ||
+	   stream->read8(mask, length) != length){
+		RWERROR((ERR_CHUNK, "STRING"));
+		return nil;
+	}
+	mask[length] = '\\0';
+
+	bool32 mipState = getMipmapping();"""
+)
+
+replace_once(
+"""Texture*
+Texture::streamReadNative(Stream *stream)
+{
+	if(!findChunk(stream, ID_STRUCT, nil, nil)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint32 platform = stream->readU32();
+	stream->seek(-16);""",
+"""Texture*
+Texture::streamReadNative(Stream *stream)
+{
+	uint32 structSize = 0;
+	if(stream == nil || !findChunk(stream, ID_STRUCT, &structSize, nil) ||
+	   structSize < sizeof(uint32)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint32 platform = 0;
+	if(stream->read32(&platform, sizeof(platform)) != sizeof(platform))
+		return nil;
+	stream->seek(-16);"""
+)
+
+replace_once(
+"""\tassert(0 && "unsupported platform");
+\treturn nil;""",
+"""\treturn nil;"""
+)
+path.write_text(source, encoding="utf-8", newline="")
