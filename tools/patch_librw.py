@@ -504,7 +504,8 @@ FrameList_::streamRead(Stream *stream)
 		RWERROR((ERR_ALLOC, (size_t)numFrames*sizeof(Frame*)));
 		return nil;
 	}
-	memset(frames, 0, (size_t)numFrames*sizeof(Frame*));
+	for(int32 i = 0; i < numFrames; i++)
+		frames[i] = nil;
 	this->frames = frames;
 	this->numFrames = numFrames;
 	for(int32 i = 0; i < numFrames; i++){
