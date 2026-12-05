@@ -53,7 +53,7 @@ public:
 	void FindRelatedModel(int32 minID, int32 maxID);
 	void SetupBigBuilding(int32 minID, int32 maxID);
 
-	void SetNumAtomics(int n) { m_numAtomics = n < 0 ? 0 : n > ARRAY_SIZE(m_atomics) ? ARRAY_SIZE(m_atomics) : n; }
+	void SetNumAtomics(int n) { m_numAtomics = n < 0 ? 0 : n > 3 ? 3 : n; }
 	CSimpleModelInfo *GetRelatedModel(void){
 		return (CSimpleModelInfo*)m_atomics[2]; }
 	void SetRelatedModel(CSimpleModelInfo *m){
