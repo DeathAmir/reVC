@@ -819,3 +819,123 @@ failgeo:""",
 failgeo:"""
 )
 path.write_text(source, encoding="utf-8", newline="")
+
+path = Path("vendor/librw/src/geometry.cpp")
+source = path.read_text(encoding="utf-8")
+replace_once(
+"""void
+Geometry::allocateData(void)
+{
+	// Geometry data
+	// Pretty much copy pasted from ::create above
+	int32 sz = this->numTriangles*sizeof(Triangle);
+	if(this->flags & PRELIT)
+		sz += this->numVertices*sizeof(RGBA);
+	sz += this->numTexCoordSets*this->numVertices*sizeof(TexCoords);
+
+	uint8 *data = (uint8*)rwNew(sz, MEMDUR_EVENT | ID_GEOMETRY);
+	this->triangles = (Triangle*)data;
+	data += this->numTriangles*sizeof(Triangle);
+	for(int32 i = 0; i < this->numTriangles; i++)
+		this->triangles[i].matId = 0xFFFF;
+	if(this->flags & PRELIT){
+		this->colors = (RGBA*)data;
+		data += this->numVertices*sizeof(RGBA);
+	}
+	for(int32 i = 0; i < this->numTexCoordSets; i++){
+		this->texCoords[i] = (TexCoords*)data;
+		data += this->numVertices*sizeof(TexCoords);
+	}
+
+	// MorphTarget data
+	// Bounding sphere is copied by realloc.
+	sz = sizeof(MorphTarget) + this->numVertices*sizeof(V3d);
+	if(this->flags & NORMALS)
+		sz += this->numVertices*sizeof(V3d);
+
+	MorphTarget *mt = (MorphTarget*)rwResize(this->morphTargets,
+		sz*this->numMorphTargets, MEMDUR_EVENT | ID_GEOMETRY);
+	this->morphTargets = mt;
+	V3d *vdata = (V3d*)&mt[this->numMorphTargets];
+	for(int32 i = 0; i < this->numMorphTargets; i++){
+		mt->parent = this;
+		mt->vertices = nil;
+		mt->normals = nil;
+		if(this->numVertices){
+			mt->vertices = vdata;
+			vdata += this->numVertices;
+			if(this->flags & NORMALS){
+				mt->normals = vdata;
+				vdata += this->numVertices;
+			}
+		}
+		mt++;
+	}
+}""",
+"""void
+Geometry::allocateData(void)
+{
+	if(this->numVertices < 0 || this->numVertices > 65535 ||
+	   this->numTriangles < 0 || this->numTriangles > 65535 ||
+	   this->numTexCoordSets < 0 || this->numTexCoordSets > 8 ||
+	   this->numMorphTargets <= 0 || this->numMorphTargets > 16)
+		return;
+
+	uint64 dataSize = (uint64)this->numTriangles*sizeof(Triangle);
+	if(this->flags & PRELIT)
+		dataSize += (uint64)this->numVertices*sizeof(RGBA);
+	dataSize += (uint64)this->numTexCoordSets*this->numVertices*sizeof(TexCoords);
+	uint64 morphStride = sizeof(MorphTarget) + (uint64)this->numVertices*sizeof(V3d);
+	if(this->flags & NORMALS)
+		morphStride += (uint64)this->numVertices*sizeof(V3d);
+	uint64 morphSize = morphStride*this->numMorphTargets;
+	if(dataSize > 0x7FFFFFFFu || morphStride > 0x7FFFFFFFu ||
+	   morphSize > 0x7FFFFFFFu)
+		return;
+
+	uint8 *data = dataSize ? (uint8*)rwNew((int32)dataSize, MEMDUR_EVENT | ID_GEOMETRY) : nil;
+	if(dataSize && data == nil)
+		return;
+	MorphTarget *mt = (MorphTarget*)rwResize(this->morphTargets,
+		(int32)morphSize, MEMDUR_EVENT | ID_GEOMETRY);
+	if(mt == nil){
+		rwFree(data);
+		return;
+	}
+
+	this->triangles = (Triangle*)data;
+	this->colors = nil;
+	for(int32 i = 0; i < 8; i++)
+		this->texCoords[i] = nil;
+	if(data)
+		data += this->numTriangles*sizeof(Triangle);
+	for(int32 i = 0; i < this->numTriangles; i++)
+		this->triangles[i].matId = 0xFFFF;
+	if((this->flags & PRELIT) && this->numVertices){
+		this->colors = (RGBA*)data;
+		data += this->numVertices*sizeof(RGBA);
+	}
+	if(this->numVertices)
+		for(int32 i = 0; i < this->numTexCoordSets; i++){
+			this->texCoords[i] = (TexCoords*)data;
+			data += this->numVertices*sizeof(TexCoords);
+		}
+
+	this->morphTargets = mt;
+	V3d *vdata = (V3d*)&mt[this->numMorphTargets];
+	for(int32 i = 0; i < this->numMorphTargets; i++){
+		mt[i].parent = this;
+		mt[i].vertices = nil;
+		mt[i].normals = nil;
+		if(this->numVertices){
+			mt[i].vertices = vdata;
+			vdata += this->numVertices;
+			if(this->flags & NORMALS){
+				mt[i].normals = vdata;
+				vdata += this->numVertices;
+			}
+		}
+	}
+}"""
+)
+path.write_text(source, encoding="utf-8", newline="")
