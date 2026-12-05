@@ -1,0 +1,5 @@
+{
+  "name": "gxt-editor",
+  "version-string": "2.0.0",
+  "dependencies": ["fltk"]
+}

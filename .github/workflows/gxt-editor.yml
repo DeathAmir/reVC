@@ -1,6 +1,4 @@
-name: GXT Editor
-
-# Builds the standalone editor for 64-bit and 32-bit Windows.
+name: GXT Editor Native
 
 on:
   push:
@@ -19,25 +17,48 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.rid }}
+    name: Windows ${{ matrix.arch }} static EXE
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-x64, win-x86]
+        include:
+          - arch: x64
+            cmake_arch: x64
+            triplet: x64-windows-static
+          - arch: x86
+            cmake_arch: Win32
+            triplet: x86-windows-static
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Checkout vcpkg
+        uses: actions/checkout@v4
         with:
-          dotnet-version: 10.0.x
-      - name: Restore
-        run: dotnet restore tools/GxtEditor/GxtEditor.csproj
-      - name: Publish
-        run: dotnet publish tools/GxtEditor/GxtEditor.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/GxtEditor-${{ matrix.rid }}
-      - name: Upload build
+          repository: microsoft/vcpkg
+          path: vcpkg
+      - name: Bootstrap vcpkg
+        shell: pwsh
+        run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+      - name: Install static FLTK
+        shell: pwsh
+        run: .\vcpkg\vcpkg.exe install fltk:${{ matrix.triplet }} --disable-metrics
+      - name: Configure
+        shell: pwsh
+        run: cmake -S tools/GxtEditor -B build/GxtEditor -A ${{ matrix.cmake_arch }} -DCMAKE_TOOLCHAIN_FILE="$pwd/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }} -DVCPKG_HOST_TRIPLET=x64-windows
+      - name: Build
+        run: cmake --build build/GxtEditor --config Release --parallel 4
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "build/GxtEditor/Release/GxtEditor.exe"
+          if (!(Test-Path $exe)) { throw "GxtEditor.exe was not produced" }
+          $item = Get-Item $exe
+          "GxtEditor.exe size: $($item.Length) bytes"
+          if ($item.Length -gt 12582912) { Write-Warning "Executable is larger than 12 MiB." }
+      - name: Upload single EXE
         uses: actions/upload-artifact@v4
         with:
-          name: GxtEditor-${{ matrix.rid }}
-          path: artifacts/GxtEditor-${{ matrix.rid }}/**
+          name: GxtEditor-Windows-${{ matrix.arch }}
+          path: build/GxtEditor/Release/GxtEditor.exe
           if-no-files-found: error
           retention-days: 14

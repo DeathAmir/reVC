@@ -1,21 +1,19 @@
-# GXT Editor
+# GXT Editor Native
 
-A standalone Windows desktop utility with one interface for three GTA file types.
+Compact C++17 Windows desktop utility using FLTK.
 
-- GXT: Vice City / GTA III table browsing, search, text editing, adding and deleting keys, and save-as.
-- SCM / CS: paged 16-byte raw hex editor, ASCII preview, byte editing, hex sequence search, and save-as.
-- IMG: GTA III / Vice City v1 (.img + .dir) and San Andreas v2 archives; browse, import, replace, rename, delete, extract, and rebuild.
+- Vice City GXT: read and rebuild TABL/TKEY/TDAT tables, edit keys and text, add and delete entries.
+- SCM/CLEO: raw hex editor with offsets and save-as. Opcode disassembly and recompilation are not included.
+- IMG: GTA III/Vice City v1 paired IMG+DIR archives and San Andreas v2 archives; browse, import, replace, rename, delete, extract, rebuild.
 
-SCM editing in this release is a raw binary/hex editor. It does not yet disassemble or compile opcodes or provide a Sanny Builder-style source editor. Back up scripts before editing.
-
-IMG rebuild writes a new archive. For v1, the matching .dir is generated beside the output .img. IMG entry names are limited to 23 characters.
+IMG stores sector-sized entries, so extracted data can include padding. Keep backups before replacing game files.
 
 ## Build
 
-Requires Windows and the .NET 10 SDK.
+Requires Visual Studio 2022, CMake 3.21+, and vcpkg.
 
-Restore: dotnet restore tools/GxtEditor/GxtEditor.csproj
+    vcpkg install fltk:x64-windows-static
+    cmake -S . -B build -A x64 -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows-static
+    cmake --build build --config Release
 
-Publish: dotnet publish tools/GxtEditor/GxtEditor.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-
-GXT and IMG parsing use the MIT-licensed Gexter and GtaImg libraries. See THIRD_PARTY_NOTICES.md.
+FLTK and the MSVC runtime are statically linked. The release deliverable is one GxtEditor.exe without .NET or FLTK DLL dependencies.
