@@ -1,0 +1,41 @@
+name: GXT Editor
+
+on:
+  push:
+    branches: [miami]
+    paths:
+      - "tools/GxtEditor/**"
+      - ".github/workflows/gxt-editor.yml"
+  pull_request:
+    paths:
+      - "tools/GxtEditor/**"
+      - ".github/workflows/gxt-editor.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.rid }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, win-x86]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore tools/GxtEditor/GxtEditor.csproj
+      - name: Publish
+        run: dotnet publish tools/GxtEditor/GxtEditor.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/GxtEditor-${{ matrix.rid }}
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GxtEditor-${{ matrix.rid }}
+          path: artifacts/GxtEditor-${{ matrix.rid }}/**
+          if-no-files-found: error
+          retention-days: 14
