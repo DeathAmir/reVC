@@ -9,6 +9,7 @@
 #include <FL/Fl_Text_Buffer.H>
 #include <FL/Fl_Native_File_Chooser.H>
 #include <FL/Fl_Box.H>
+#include <FL/fl_draw.H>
 #include <FL/fl_ask.H>
 #include <algorithm>
 #include <cctype>
@@ -31,7 +32,7 @@ static void w16(std::vector<uint8_t>& b,uint16_t v){b.push_back(uint8_t(v));b.pu
 static void set32(std::vector<uint8_t>& b,size_t p,uint32_t v){if(p+4>b.size())throw std::runtime_error("Invalid output offset.");for(int i=0;i<4;i++)b[p+i]=uint8_t(v>>(i*8));}
 static std::string fixed(const std::vector<uint8_t>& b,size_t p,size_t n){if(p+n>b.size())throw std::runtime_error("Invalid string offset.");size_t e=p;while(e<p+n&&b[e])++e;return std::string(reinterpret_cast<const char*>(b.data()+p),e-p);}
 static void fixedOut(std::vector<uint8_t>& b,const std::string& s,size_t n){if(s.size()>n)throw std::runtime_error("Name is too long.");b.insert(b.end(),s.begin(),s.end());b.insert(b.end(),n-s.size(),0);}
-static std::vector<uint8_t> readFile(const fs::path& p){std::ifstream f(p,std::ios::binary);if(!f)throw std::runtime_error("Cannot open: "+p.string());f.seekg(0,std::ios::end);auto n=f.tellg();if(n<0)throw std::runtime_error("Cannot get file size.");f.seekg(0);std::vector<uint8_t>b(size_t(n));if(!b.empty()&&!f.read(reinterpret_cast<char*>(b.data()),std::streamsize(b.size())))throw std::runtime_error("Cannot read file.");return b;}
+static std::vector<uint8_t> readFile(const fs::path& p){std::ifstream f(p,std::ios::binary);if(!f)throw std::runtime_error("Cannot open: "+p.string());f.seekg(0,std::ios::end);auto n=f.tellg();if(n<0)throw std::runtime_error("Cannot get file size.");f.seekg(0);std::vector<uint8_t>b(static_cast<size_t>(n));if(!b.empty()&&!f.read(reinterpret_cast<char*>(b.data()),std::streamsize(b.size())))throw std::runtime_error("Cannot read file.");return b;}
 static void writeFile(const fs::path& p,const std::vector<uint8_t>& b){std::ofstream f(p,std::ios::binary|std::ios::trunc);if(!f)throw std::runtime_error("Cannot create: "+p.string());if(!b.empty())f.write(reinterpret_cast<const char*>(b.data()),std::streamsize(b.size()));if(!f)throw std::runtime_error("Cannot write file.");}
 static std::wstring fromUtf8(const std::string& s){std::wstring o;for(size_t i=0;i<s.size();){uint32_t c=uint8_t(s[i++]);if(c>=0xF0&&i+2<s.size()){c=((c&7)<<18)|((uint8_t(s[i])&63)<<12)|((uint8_t(s[i+1])&63)<<6)|(uint8_t(s[i+2])&63);i+=3;}else if(c>=0xE0&&i+1<s.size()){c=((c&15)<<12)|((uint8_t(s[i])&63)<<6)|(uint8_t(s[i+1])&63);i+=2;}else if(c>=0xC0&&i<s.size()){c=((c&31)<<6)|(uint8_t(s[i])&63);i++;}if(c<=0xFFFF)o.push_back(wchar_t(c));else{c-=0x10000;o.push_back(wchar_t(0xD800+(c>>10)));o.push_back(wchar_t(0xDC00+(c&1023)));}}return o;}
 static std::string toUtf8(const std::wstring& s){std::string o;for(size_t i=0;i<s.size();i++){uint32_t c=uint16_t(s[i]);if(c>=0xD800&&c<=0xDBFF&&i+1<s.size()){uint32_t l=uint16_t(s[++i]);if(l>=0xDC00&&l<=0xDFFF)c=0x10000+((c-0xD800)<<10)+(l-0xDC00);}if(c<0x80)o.push_back(char(c));else if(c<0x800){o.push_back(char(0xC0|(c>>6)));o.push_back(char(0x80|(c&63)));}else if(c<0x10000){o.push_back(char(0xE0|(c>>12)));o.push_back(char(0x80|((c>>6)&63)));o.push_back(char(0x80|(c&63)));}else{o.push_back(char(0xF0|(c>>18)));o.push_back(char(0x80|((c>>12)&63)));o.push_back(char(0x80|((c>>6)&63)));o.push_back(char(0x80|(c&63)));}}return o;}
@@ -143,7 +144,7 @@ class App{
  void extractAll(){if(img.entries.empty())return;auto p=pickFolder();if(p.empty())return;try{for(auto&e:img.entries)if(!e.deleted)writeFile(fs::path(p)/e.name,e.data);setStatus("Extracted archive to "+p);}catch(const std::exception&e){errorBox(e);}}
 public:
  App(){
-  win=new Fl_Double_Window(1120,760,"GXT Editor | Vice City Modding Tools");win->color(0x252b35);
+  win=new Fl_Double_Window(1120,760,"GXT Editor | Vice City Modding Tools");win->color(fl_rgb_color(37,43,53));
   auto*tabs=new Fl_Tabs(10,10,1100,700);
   auto*g=new Fl_Group(10,35,1100,670,"GXT Text");
   btn(g,22,48,100,"Open GXT",openG);btn(g,128,48,100,"Save As",saveG);btn(g,234,48,100,"Add Entry",addG);btn(g,340,48,110,"Delete",delG);
