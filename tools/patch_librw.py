@@ -440,3 +440,313 @@ replace_once(
 
 path.write_text(source, encoding="utf-8", newline="")
 
+
+path = Path("vendor/librw/src/frame.cpp")
+source = path.read_text(encoding="utf-8")
+
+replace_once(
+"""FrameList_*
+FrameList_::streamRead(Stream *stream)
+{
+	FrameStreamData buf;
+	this->numFrames = 0;
+	this->frames = nil;
+	if(!findChunk(stream, ID_STRUCT, nil, nil)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	this->numFrames = stream->readI32();
+	this->frames = (Frame**)rwMalloc(this->numFrames*sizeof(Frame*), MEMDUR_EVENT | ID_FRAMELIST);
+	if(this->frames == nil){
+		RWERROR((ERR_ALLOC, this->numFrames*sizeof(Frame*)));
+		return nil;
+	}
+	for(int32 i = 0; i < this->numFrames; i++){
+		Frame *f;
+		stream->read32(&buf, sizeof(buf));
+		this->frames[i] = f = Frame::create();
+		if(f == nil){
+			// TODO: clean up frames?
+			rwFree(this->frames);
+			return nil;
+		}
+		f->matrix.right = buf.right;
+		f->matrix.up = buf.up;
+		f->matrix.at = buf.at;
+		f->matrix.pos = buf.pos;
+		f->matrix.optimize();
+		// RW always removes identity flag
+		f->matrix.flags &= ~Matrix::IDENTITY;
+		if(buf.parent >= 0)
+			this->frames[buf.parent]->addChild(f, rw::streamAppendFrames);
+	}
+	for(int32 i = 0; i < this->numFrames; i++)
+		Frame::s_plglist.streamRead(stream, this->frames[i]);
+	return this;
+}""",
+"""FrameList_*
+FrameList_::streamRead(Stream *stream)
+{
+	FrameStreamData buf = {};
+	uint32 structSize = 0;
+	this->numFrames = 0;
+	this->frames = nil;
+	if(stream == nil || !findChunk(stream, ID_STRUCT, &structSize, nil)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	int32 numFrames = stream->readI32();
+	if(numFrames <= 0 || numFrames > 4096 ||
+	   structSize != 4 + (uint32)numFrames*sizeof(FrameStreamData))
+		return nil;
+	Frame **frames = (Frame**)rwMalloc((size_t)numFrames*sizeof(Frame*), MEMDUR_EVENT | ID_FRAMELIST);
+	if(frames == nil){
+		RWERROR((ERR_ALLOC, (size_t)numFrames*sizeof(Frame*)));
+		return nil;
+	}
+	memset(frames, 0, (size_t)numFrames*sizeof(Frame*));
+	this->frames = frames;
+	this->numFrames = numFrames;
+	for(int32 i = 0; i < numFrames; i++){
+		if(stream->read32(&buf, sizeof(buf)) != sizeof(buf) ||
+		   buf.parent < -1 || buf.parent >= i)
+			goto fail;
+		Frame *f = Frame::create();
+		if(f == nil)
+			goto fail;
+		frames[i] = f;
+		f->matrix.right = buf.right;
+		f->matrix.up = buf.up;
+		f->matrix.at = buf.at;
+		f->matrix.pos = buf.pos;
+		f->matrix.optimize();
+		f->matrix.flags &= ~Matrix::IDENTITY;
+		if(buf.parent >= 0){
+			if(frames[buf.parent] == nil)
+				goto fail;
+			frames[buf.parent]->addChild(f, rw::streamAppendFrames);
+		}
+	}
+	for(int32 i = 0; i < numFrames; i++)
+		if(!Frame::s_plglist.streamRead(stream, frames[i]))
+			goto fail;
+	return this;
+
+fail:
+	for(int32 i = 0; i < numFrames; i++)
+		if(frames[i] && frames[i]->getParent() == nil)
+			frames[i]->destroyHierarchy();
+	rwFree(frames);
+	this->frames = nil;
+	this->numFrames = 0;
+	return nil;
+}"""
+)
+
+path.write_text(source, encoding="utf-8", newline="")
+
+path = Path("vendor/librw/src/clump.cpp")
+source = path.read_text(encoding="utf-8")
+
+replace_once(
+"""Atomic*
+Atomic::streamReadClump(Stream *stream,
+                        FrameList_ *frameList, Geometry **geometryList)
+{
+	int32 buf[4];
+	uint32 version;
+	if(!findChunk(stream, ID_STRUCT, nil, &version)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	stream->read32(buf, version < 0x30400 ? 12 : 16);
+	Atomic *atomic = Atomic::create();
+	if(atomic == nil)
+		return nil;
+	atomic->setFrame(frameList->frames[buf[0]]);
+	Geometry *g;
+	if(version < 0x30400){
+		if(!findChunk(stream, ID_GEOMETRY, nil, nil)){
+			RWERROR((ERR_CHUNK, "STRUCT"));
+			goto fail;
+		}
+		g = Geometry::streamRead(stream);
+		if(g == nil)
+			goto fail;
+		atomic->setGeometry(g, 0);
+		g->destroy();
+	}else
+		atomic->setGeometry(geometryList[buf[1]], 0);
+	atomic->object.object.flags = buf[2];
+
+	atomicRights[0] = 0;
+	if(!s_plglist.streamRead(stream, atomic))
+		goto fail;
+	if(atomicRights[0])
+		s_plglist.assertRights(atomic, atomicRights[0], atomicRights[1]);
+	return atomic;
+
+fail:
+	atomic->destroy();
+	return nil;
+}""",
+"""Atomic*
+Atomic::streamReadClump(Stream *stream,
+                        FrameList_ *frameList, Geometry **geometryList)
+{
+	int32 buf[4] = { 0, 0, 0, 0 };
+	uint32 version, structSize;
+	if(stream == nil || frameList == nil || frameList->frames == nil ||
+	   frameList->numFrames <= 0 ||
+	   !findChunk(stream, ID_STRUCT, &structSize, &version)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint32 expectedSize = version < 0x30400 ? 12 : 16;
+	if(structSize != expectedSize || stream->read32(buf, expectedSize) != expectedSize ||
+	   buf[0] < 0 || buf[0] >= frameList->numFrames ||
+	   frameList->frames[buf[0]] == nil)
+		return nil;
+	if(version >= 0x30400 &&
+	   (geometryList == nil || buf[1] < 0 || buf[1] > 65535 ||
+	    geometryList[buf[1]] == nil))
+		return nil;
+
+	Atomic *atomic = Atomic::create();
+	if(atomic == nil)
+		return nil;
+	atomic->setFrame(frameList->frames[buf[0]]);
+	Geometry *g;
+	if(version < 0x30400){
+		if(!findChunk(stream, ID_GEOMETRY, nil, nil)){
+			RWERROR((ERR_CHUNK, "GEOMETRY"));
+			goto fail;
+		}
+		g = Geometry::streamRead(stream);
+		if(g == nil)
+			goto fail;
+		atomic->setGeometry(g, 0);
+		g->destroy();
+	}else
+		atomic->setGeometry(geometryList[buf[1]], 0);
+	atomic->object.object.flags = version < 0x30400 ? buf[1] : buf[2];
+
+	atomicRights[0] = 0;
+	if(!s_plglist.streamRead(stream, atomic))
+		goto fail;
+	if(atomicRights[0])
+		s_plglist.assertRights(atomic, atomicRights[0], atomicRights[1]);
+	return atomic;
+
+fail:
+	atomic->destroy();
+	return nil;
+}"""
+)
+
+replace_once(
+"""Clump*
+Clump::streamRead(Stream *stream)
+{
+	uint32 length, version;
+	int32 buf[3];
+	Clump *clump;
+	int32 numGeometries;
+	Geometry **geometryList;
+
+	if(!findChunk(stream, ID_STRUCT, &length, &version)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	stream->read32(buf, length);
+	int32 numAtomics = buf[0];
+	int32 numLights = 0;
+	int32 numCameras = 0;
+	if(version > 0x33000){
+		numLights = buf[1];
+		numCameras = buf[2];
+	}""",
+"""Clump*
+Clump::streamRead(Stream *stream)
+{
+	uint32 length, version;
+	int32 buf[3] = { 0, 0, 0 };
+	Clump *clump;
+	int32 numGeometries;
+	Geometry **geometryList;
+
+	if(stream == nil || !findChunk(stream, ID_STRUCT, &length, &version)){
+		RWERROR((ERR_CHUNK, "STRUCT"));
+		return nil;
+	}
+	uint32 expectedSize = version > 0x33000 ? 12 : 4;
+	if(length != expectedSize || stream->read32(buf, length) != length)
+		return nil;
+	int32 numAtomics = buf[0];
+	int32 numLights = version > 0x33000 ? buf[1] : 0;
+	int32 numCameras = version > 0x33000 ? buf[2] : 0;
+	if(numAtomics < 0 || numAtomics > 4096 ||
+	   numLights < 0 || numLights > 256 ||
+	   numCameras < 0 || numCameras > 256)
+		return nil;"""
+)
+
+replace_once(
+"""	FrameList_ frmlst;
+	frmlst.frames = nil;""",
+"""	FrameList_ frmlst;
+	frmlst.numFrames = 0;
+	frmlst.frames = nil;"""
+)
+
+replace_once(
+"""		if(!findChunk(stream, ID_STRUCT, nil, nil)){
+			RWERROR((ERR_CHUNK, "STRUCT"));
+			goto fail;
+		}
+		numGeometries = stream->readI32();
+		if(numGeometries){""",
+"""\t\tuint32 geometryStructSize = 0;
+\t\tif(!findChunk(stream, ID_STRUCT, &geometryStructSize, nil) || geometryStructSize != 4){
+\t\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\t\tgoto fail;
+\t\t}
+\t\tnumGeometries = stream->readI32();
+\t\tif(numGeometries < 0 || numGeometries > 65536)
+\t\t\tgoto fail;
+\t\tif(numGeometries){"""
+)
+
+replace_once(
+"""\t\tif(!findChunk(stream, ID_STRUCT, nil, nil)){
+\t\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\t\tgoto failgeo;
+\t\t}
+\t\tfrm = stream->readI32();
+\t\tif(!findChunk(stream, ID_LIGHT, nil, nil)){""",
+"""\t\tuint32 frameStructSize = 0;
+\t\tif(!findChunk(stream, ID_STRUCT, &frameStructSize, nil) || frameStructSize != 4)
+\t\t\tgoto failgeo;
+\t\tfrm = stream->readI32();
+\t\tif(frm < 0 || frm >= frmlst.numFrames || frmlst.frames[frm] == nil)
+\t\t\tgoto failgeo;
+\t\tif(!findChunk(stream, ID_LIGHT, nil, nil)){"""
+)
+
+replace_once(
+"""\t\tif(!findChunk(stream, ID_STRUCT, nil, nil)){
+\t\t\tRWERROR((ERR_CHUNK, "STRUCT"));
+\t\t\tgoto failgeo;
+\t\t}
+\t\tfrm = stream->readI32();
+\t\tif(!findChunk(stream, ID_CAMERA, nil, nil)){""",
+"""\t\tuint32 frameStructSize = 0;
+\t\tif(!findChunk(stream, ID_STRUCT, &frameStructSize, nil) || frameStructSize != 4)
+\t\t\tgoto failgeo;
+\t\tfrm = stream->readI32();
+\t\tif(frm < 0 || frm >= frmlst.numFrames || frmlst.frames[frm] == nil)
+\t\t\tgoto failgeo;
+\t\tif(!findChunk(stream, ID_CAMERA, nil, nil)){"""
+)
+
+path.write_text(source, encoding="utf-8", newline="")
