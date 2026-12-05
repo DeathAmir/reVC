@@ -487,10 +487,10 @@ CFileLoader::LoadClumpFile(const char *filename)
 		if(clump){
 			nodename = GetFrameNodeName(RpClumpGetFrame(clump));
 			GetNameAndLOD(nodename, name, &n);
-			mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(name, nil);
-			if(mi){
+			CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(name, nil);
+			if(baseInfo && baseInfo->IsClump()){
+				mi = (CClumpModelInfo*)baseInfo;
 				InitClump(clump);
-				assert(mi->IsClump());
 				mi->SetClump(clump);
 			}else
 				RpClumpDestroy(clump);
@@ -512,11 +512,12 @@ CFileLoader::LoadClumpFile(RwStream *stream, uint32 id)
 	clump = RpClumpStreamRead(stream);
 	if(clump == nil)
 		return false;
-	mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
-	if(mi == nil){
+	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(id);
+	if(baseInfo == nil || !baseInfo->IsClump()){
 		RpClumpDestroy(clump);
 		return false;
 	}
+	mi = (CClumpModelInfo*)baseInfo;
 	InitClump(clump);
 	mi->SetClump(clump);
 	return true;
@@ -534,7 +535,7 @@ CFileLoader::StartLoadClumpFile(RwStream *stream, uint32 id)
 		return false;
 	}
 	CBaseModelInfo *modelInfo = CModelInfo::GetModelInfo(id);
-	if(modelInfo == nil || !RpClumpGtaStreamRead1(stream)){
+	if(modelInfo == nil || !modelInfo->IsClump() || !RpClumpGtaStreamRead1(stream)){
 		RpClumpGtaCancelStream();
 		return false;
 	}
@@ -556,12 +557,13 @@ CFileLoader::FinishLoadClumpFile(RwStream *stream, uint32 id)
 		RpClumpGtaCancelStream();
 		return false;
 	}
-	mi = (CClumpModelInfo*)CModelInfo::GetModelInfo(id);
-	if(mi == nil){
+	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(id);
+	if(baseInfo == nil || !baseInfo->IsClump()){
 		RpClumpDestroy(clump);
 		RpClumpGtaCancelStream();
 		return false;
 	}
+	mi = (CClumpModelInfo*)baseInfo;
 	InitClump(clump);
 	mi->SetClump(clump);
 	return true;
@@ -582,11 +584,12 @@ CFileLoader::LoadAtomicFile(RwStream *stream, uint32 id)
 	if(clump == nil)
 		return false;
 	InitClump(clump);
-	gpRelatedModelInfo = (CSimpleModelInfo*)CModelInfo::GetModelInfo(id);
-	if(gpRelatedModelInfo == nil){
+	CBaseModelInfo *baseInfo = CModelInfo::GetModelInfo(id);
+	if(baseInfo == nil || !baseInfo->IsSimple()){
 		RpClumpDestroy(clump);
 		return false;
 	}
+	gpRelatedModelInfo = (CSimpleModelInfo*)baseInfo;
 	RpClumpForAllAtomics(clump, SetRelatedModelInfoCB, clump);
 	RpClumpDestroy(clump);
 	return true;
