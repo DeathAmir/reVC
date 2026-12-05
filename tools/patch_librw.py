@@ -794,3 +794,28 @@ replace_once(
 """Atomic::streamReadClump(stream, &frmlst, geometryList, numGeometries);"""
 )
 path.write_text(source, encoding="utf-8", newline="")
+
+path = Path("vendor/librw/src/clump.cpp")
+source = path.read_text(encoding="utf-8")
+replace_once(
+"""\tfor(int32 i = 0; i < numGeometries; i++)
+\t\tif(geometryList[i])
+\t\t\tgeometryList[i]->destroy();
+\trwFree(geometryList);
+\trwFree(frmlst.frames);
+\tif(s_plglist.streamRead(stream, clump))
+\t\treturn clump;
+
+failgeo:""",
+"""\tif(!s_plglist.streamRead(stream, clump))
+\t\tgoto failgeo;
+\tfor(int32 i = 0; i < numGeometries; i++)
+\t\tif(geometryList[i])
+\t\t\tgeometryList[i]->destroy();
+\trwFree(geometryList);
+\trwFree(frmlst.frames);
+\treturn clump;
+
+failgeo:"""
+)
+path.write_text(source, encoding="utf-8", newline="")
